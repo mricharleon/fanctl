@@ -153,12 +153,30 @@ impl<T: SmcTransport> FanHardware for SmcHardware<T> {
             && Self::read_key_f64(&mut self.transport, mode_key).unwrap_or(0.0) as u8 == 3;
         if needs_unlock {
             Self::write_ui8(&mut self.transport, FTST_KEY, 1)?;
-            // reintento hasta que el modo acepte (hasta ~5s)
+            // reintento hasta que el modo acepte (hasta ~5s). Si se agotan los
+            // reintentos sin ningún intento exitoso, se propaga el último error
+            // en vez de silenciarse (T4-C1: un Ok aquí haría creer al llamador
+            // que el modo se escribió cuando nunca aterrizó).
+            let mut last_err: Option<anyhow::Error> = None;
             for _ in 0..50 {
                 match Self::write_ui8(&mut self.transport, mode_key, mode.to_smc()) {
-                    Ok(_) => break,
-                    Err(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                    Ok(()) => {
+                        last_err = None;
+                        break;
+                    }
+                    Err(e) => {
+                        last_err = Some(e);
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
                 }
+            }
+            if let Some(e) = last_err {
+                // Liberar Ftst best-effort aunque la escritura de modo no haya aterrizado.
+                let _ = Self::write_ui8(&mut self.transport, FTST_KEY, 0);
+                return Err(anyhow::anyhow!(
+                    "set_fan_mode: mode write for fan {index} (key {}) failed after all retries: {e}",
+                    unfourcc(mode_key)
+                ));
             }
         } else {
             Self::write_ui8(&mut self.transport, mode_key, mode.to_smc())?;
@@ -233,5 +251,21 @@ mod tests {
         // FNum/keys de mode son writable=false para FNum; set_fan_mode escribe F0Md (writable)
         // con fail_write=true la escritura debe fallar
         assert!(hw.set_fan_mode(0, FanMode::Manual).is_err());
+    }
+
+    /// Ftst *success* path (T4-C1 fix): exercise the unlock branch without the
+    /// slow 50×100ms sleeps. Ftst exists + F0Md starts at System(3) => needs_unlock
+    /// is true; Manual(1) lands on the first attempt, so the loop breaks immediately.
+    #[test]
+    fn ftst_unlock_success_sets_mode() {
+        let mut t = MockTransport::new();
+        t.insert_ui8("FNum", 1.0, false);
+        t.insert_ui8("F0Md", 3.0, true); // System(3) -> dispara la rama Ftst unlock
+        t.insert_ui8("Ftst", 0.0, true); // Ftst existe y es writable -> has_ftst=true
+        let mut hw = SmcHardware::new(t).unwrap();
+        hw.set_fan_mode(0, FanMode::Manual).unwrap();
+        // el modo aterrizó: F0Md quedó en 1 (Manual) y se puede leer de vuelta
+        let fans = hw.read_fans().unwrap();
+        assert_eq!(fans[0].mode, FanMode::Manual);
     }
 }
