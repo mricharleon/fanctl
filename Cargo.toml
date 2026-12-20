@@ -1,0 +1,22 @@
+[package]
+name = "fanctl"
+version = "0.1.0"
+edition = "2021"
+description = "Controlador de ventiladores de terminal para macOS Apple Silicon"
+license = "MIT"
+
+[dependencies]
+ratatui = "0.30"
+crossterm = "0.29"
+serde = { version = "1", features = ["derive"] }
+toml = "1.2"
+anyhow = "1"
+libc = "0.2"
+
+[[bin]]
+name = "fanctl"
+path = "src/main.rs"
+
+[lib]
+name = "fanctl"
+path = "src/lib.rs"
