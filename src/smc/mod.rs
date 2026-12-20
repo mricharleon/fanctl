@@ -5,6 +5,9 @@ pub mod keys;
 pub mod sensors;
 pub mod transport;
 
+#[cfg(target_os = "macos")]
+pub mod iokit;
+
 use anyhow::{Context, Result};
 use transport::SmcTransport;
 
