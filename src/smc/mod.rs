@@ -48,6 +48,9 @@ impl<T: SmcTransport> SmcHardware<T> {
             info[OFF_KEYINFO_DATA_TYPE], info[OFF_KEYINFO_DATA_TYPE + 1],
             info[OFF_KEYINFO_DATA_TYPE + 2], info[OFF_KEYINFO_DATA_TYPE + 3],
         ]);
+        // T4-C2: un keyinfo malformado puede reportar data_size > capacidad del
+        // payload (80-48=32 bytes); sin clamp el slice de abajo paniquea.
+        let data_size = data_size.min((SMC_STRUCT_SIZE - OFF_BYTES) as u32); // capacidad del payload
         // read bytes
         let read_req = build_read_request(key, data_size);
         let out = transport.call(&read_req).context("read call")?;
@@ -267,5 +270,17 @@ mod tests {
         // el modo aterrizó: F0Md quedó en 1 (Manual) y se puede leer de vuelta
         let fans = hw.read_fans().unwrap();
         assert_eq!(fans[0].mode, FanMode::Manual);
+    }
+
+    /// T4-C2 regression: un keyinfo malformado que reporta data_size mayor que la
+    /// capacidad del payload (32 bytes) debe clamparse sin paniquear al slice.
+    /// Sin el clamp en read_key_f64, `&out[48..88]` paniquea (buffer de 80 bytes).
+    #[test]
+    fn malformed_keyinfo_data_size_is_clamped() {
+        let mut t = smc_with_fans(1);
+        // FNum malformado: data_size=40 > 32 bytes de capacidad del payload
+        t.keys.get_mut(&FNUM_KEY).unwrap().data_size = 40;
+        let hw = SmcHardware::new(t).unwrap();
+        assert_eq!(hw.fan_count(), 1);
     }
 }
