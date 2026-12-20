@@ -128,11 +128,16 @@ impl Config {
             Ok(cfg) => Ok(cfg),
             Err(e) => {
                 let backup = path.with_extension("toml.corrupt");
-                let _ = fs::copy(path, &backup);
-                eprintln!(
-                    "config corrupta ({e}); respaldo en {} y usando defaults",
-                    backup.display()
-                );
+                match fs::copy(path, &backup) {
+                    Ok(_) => eprintln!(
+                        "config corrupta ({e}); respaldo en {} y usando defaults",
+                        backup.display()
+                    ),
+                    Err(copy_err) => eprintln!(
+                        "config corrupta ({e}); no se pudo crear el respaldo de {}: {copy_err}",
+                        path.display()
+                    ),
+                }
                 Ok(Config::default())
             }
         }
