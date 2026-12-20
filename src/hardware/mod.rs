@@ -51,3 +51,21 @@ pub trait FanHardware {
 }
 
 pub mod mock;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mode_smc_roundtrip() {
+        assert_eq!(FanMode::Auto.to_smc(), 0);
+        assert_eq!(FanMode::Manual.to_smc(), 1);
+        assert_eq!(FanMode::System.to_smc(), 3);
+        assert_eq!(FanMode::from_smc(0), FanMode::Auto);
+        assert_eq!(FanMode::from_smc(1), FanMode::Manual);
+        assert_eq!(FanMode::from_smc(3), FanMode::System);
+        // fallback documentado: valores desconocidos → System
+        assert_eq!(FanMode::from_smc(2), FanMode::System);
+        assert_eq!(FanMode::from_smc(255), FanMode::System);
+    }
+}
