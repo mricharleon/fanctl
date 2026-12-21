@@ -187,6 +187,11 @@ fn render_rules(f: &mut Frame, area: Rect, app: &App) {
 }
 
 fn render_curve(f: &mut Frame, area: Rect, app: &App) {
+    // Split 50/50: lista de puntos a la izquierda, gráfica temp→RPM a la derecha.
+    let cols = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+        .split(area);
     let mut lines: Vec<Line> = Vec::new();
     if app.config.curve.points.is_empty() {
         lines.push(Line::from(
@@ -254,7 +259,49 @@ fn render_curve(f: &mut Frame, area: Rect, app: &App) {
             }
         )))
         .highlight_style(Style::default().bg(Color::DarkGray));
-    f.render_stateful_widget(list, area, &mut state);
+    f.render_stateful_widget(list, cols[0], &mut state);
+
+    // Gráfica temp→RPM a la derecha: y_max = máx(puntos, min_rpm, fan_max),
+    // temp actual como vertical ┊, bandas punteadas de min_rpm y máx fan.
+    let fan_max = app
+        .snapshot
+        .as_ref()
+        .and_then(|s| {
+            s.fans
+                .iter()
+                .map(|f| f.max_rpm as f64)
+                .max_by(|a, b| a.partial_cmp(b).unwrap())
+        })
+        .map(|m| m as f32);
+    let y_max = crate::tui::widgets::curve_chart_y_max(
+        &app.config.curve.points,
+        app.config.global.min_rpm,
+        fan_max,
+    );
+    let current_temp = app
+        .snapshot
+        .as_ref()
+        .and_then(|s| {
+            s.temps
+                .iter()
+                .find(|t| t.sensor == app.config.global.sensor)
+        })
+        .map(|t| t.celsius as f64);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .title(format!("Curva (0-{y_max:.0} RPM)"));
+    f.render_widget(&block, cols[1]);
+    widgets::render_curve_chart(
+        f,
+        block.inner(cols[1]),
+        &widgets::CurveChartSpec {
+            points: &app.config.curve.points,
+            min_rpm: app.config.global.min_rpm,
+            fan_max,
+            current_temp,
+            y_max,
+        },
+    );
 }
 
 fn fmt_op(op: crate::config::Op) -> &'static str {
@@ -417,6 +464,26 @@ mod tests {
         assert!(
             buffer_text(&terminal_on).contains("[ON]"),
             "estado ON visible"
+        );
+    }
+
+    #[test]
+    fn curve_tab_renders_chart_beside_list() {
+        let mut app = App::new(Config::default());
+        app.config.curve.points = vec![CurvePoint {
+            temp: 50.0,
+            rpm: 1000.0,
+        }];
+        app.on_snapshot(fake_snapshot()); // CPU 55.0, Fan0 max 5000
+        app.tab = Tab::Curve;
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| render(f, &app)).unwrap();
+        let text = buffer_text(&terminal);
+        assert!(text.contains("Curva (0-"), "bloque del chart: {text}");
+        assert!(text.contains('◆'), "puntos visibles: {text}");
+        assert!(
+            text.contains("1. 50°C → 1000 RPM"),
+            "lista presente: {text}"
         );
     }
 

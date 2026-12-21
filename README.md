@@ -43,7 +43,7 @@ La config se guarda en `~/.config/fanctl/config.toml`.
 - `1` / `2` / `3`: tabs Dashboard / Reglas / Curvas
 - **Dashboard:** `a` auto · `m` manual · `r` reglas · `c` curva · `+`/`-` RPM manual
 - **Reglas:** `j`/`k` navegar · `espacio` toggle · `d` borrar · `a` nueva
-- **Curvas:** `j`/`k` navegar · `+`/`-` temp · `r`/`t` rpm · `a` nueva · `d` borrar · `e` curva ON/OFF
+- **Curvas:** `j`/`k` navegar · `+`/`-` temp · `r`/`t` rpm · `a` nueva · `d` borrar · `e` curva ON/OFF · gráfica temp→RPM a la derecha (curva, puntos ◆, temp actual ┊, bandas min_rpm/máx fan)
 - `s`: guardar config
 - `q` / `Ctrl-c`: salir (devuelve los ventiladores a auto)
 
