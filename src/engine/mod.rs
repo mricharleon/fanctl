@@ -1,5 +1,6 @@
 //! Motor de control: modos, decisión pura, snapshot y comandos.
 
+pub mod controller;
 pub mod curve;
 pub mod rules;
 pub mod safety;
