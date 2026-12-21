@@ -51,6 +51,15 @@ La config se guarda en `~/.config/fanctl/config.toml`.
 > `e` en la tab Curvas). Con la curva OFF, el modo curva devuelve los
 > ventiladores a auto.
 
+## Dashboard (tab 1)
+
+- **Gauge** (arriba-izq): temperatura actual del sensor configurado, escala
+  0-100 °C; verde < 60, ámbar < 80, rojo ≥ 80.
+- **Historial** (abajo-izq): sparkline de las últimas 150 lecturas de temp
+  (~5 min con poll de 2 s), misma escala 0-100 °C.
+- **Barras de ventilador** (der): `act` = RPM actual, `obj` = RPM objetivo,
+  `máx` = RPM máximo del fan; la barra se llena según act/máx.
+
 ## Seguridad
 
 - Failsafe: si la temp supera `critical_temp` (default 95 °C), los ventiladores vuelven a auto.

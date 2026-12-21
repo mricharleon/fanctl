@@ -95,7 +95,13 @@ fn render_dashboard(f: &mut Frame, area: Rect, app: &App) {
             .constraints([Constraint::Length(3), Constraint::Min(1)])
             .split(cols[0]);
         widgets::render_temp_gauge(f, left[0], &sensor, t.celsius as f64, 100.0);
-        widgets::render_sparkline(f, left[1], &snap.temp_history);
+        // Escala fija 0-100 °C (la misma del gauge): la auto-escala sobre los
+        // propios datos llenaba la barra con temps casi constantes y no era
+        // legible (ver test en widgets.rs).
+        let history =
+            Block::default().title(format!("Historial {sensor} (0-100°C · 150 lecturas)"));
+        f.render_widget(&history, left[1]);
+        widgets::render_sparkline(f, history.inner(left[1]), &snap.temp_history, 100.0);
     } else {
         f.render_widget(
             Paragraph::new(format!("Sensor {sensor} no disponible")),
@@ -304,6 +310,29 @@ mod tests {
         let text = buffer_text(&terminal);
         assert!(text.contains("Fan0"), "debe mostrar el fan: {text}");
         assert!(text.contains("CPU"), "debe mostrar el sensor CPU: {text}");
+    }
+
+    #[test]
+    fn dashboard_sparkline_has_history_label() {
+        let mut app = App::new(Config::default());
+        app.on_snapshot(fake_snapshot());
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| render(f, &app)).unwrap();
+        let text = buffer_text(&terminal);
+        assert!(text.contains("Historial"), "sparkline etiquetado: {text}");
+    }
+
+    #[test]
+    fn fan_bar_shows_actual_target_and_max() {
+        let mut app = App::new(Config::default());
+        app.on_snapshot(fake_snapshot());
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| render(f, &app)).unwrap();
+        let text = buffer_text(&terminal);
+        // fake_snapshot: Fan0 act=2000 obj=2000 máx=5000
+        assert!(text.contains("act 2000"), "actual visible: {text}");
+        assert!(text.contains("obj 2000"), "objetivo visible: {text}");
+        assert!(text.contains("máx 5000"), "máximo visible: {text}");
     }
 
     #[test]
