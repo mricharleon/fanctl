@@ -65,6 +65,8 @@ pub struct GlobalConfig {
     pub min_rpm: f64,
     #[serde(default = "default_critical")]
     pub critical_temp: f64,
+    #[serde(default = "default_deadband")]
+    pub deadband_rpm: f64,
     #[serde(default = "default_fallback")]
     pub fallback: String,
 }
@@ -76,6 +78,7 @@ impl Default for GlobalConfig {
             sensor: default_sensor(),
             min_rpm: default_min_rpm(),
             critical_temp: default_critical(),
+            deadband_rpm: default_deadband(),
             fallback: default_fallback(),
         }
     }
@@ -92,6 +95,9 @@ fn default_min_rpm() -> f64 {
 }
 fn default_critical() -> f64 {
     95.0
+}
+fn default_deadband() -> f64 {
+    150.0
 }
 fn default_fallback() -> String {
     "auto".into()
@@ -165,6 +171,7 @@ poll_interval_ms = 2000
 sensor = "CPU"
 min_rpm = 1200
 critical_temp = 95
+deadband_rpm = 200
 fallback = "auto"
 
 [[rules]]
@@ -199,6 +206,7 @@ points = [
         assert!(cfg.rules[1].enabled); // default true cuando se omite
         assert_eq!(cfg.curve.points.len(), 2);
         assert_eq!(cfg.global.sensor, "CPU");
+        assert_eq!(cfg.global.deadband_rpm, 200.0);
     }
 
     #[test]
@@ -208,6 +216,7 @@ points = [
         assert_eq!(cfg.global.sensor, "CPU");
         assert_eq!(cfg.global.min_rpm, 1200.0);
         assert_eq!(cfg.global.critical_temp, 95.0);
+        assert_eq!(cfg.global.deadband_rpm, 150.0);
         assert_eq!(cfg.global.fallback, "auto");
         assert!(cfg.rules.is_empty());
         assert!(!cfg.curve.enabled);

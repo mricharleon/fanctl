@@ -36,7 +36,11 @@ cargo build --release
 sudo ./target/release/fanctl
 ```
 
-La config se guarda en `~/.config/fanctl/config.toml`.
+La config se guarda en `~/.config/fanctl/config.toml` (`poll_interval_ms`,
+`sensor`, `min_rpm`, `critical_temp`, `fallback`, `deadband_rpm`). El
+controller solo escribe un nuevo target al SMC si cambia ≥ `deadband_rpm`
+(default 150) respecto al último escrito, si cambió el modo, o en modo
+manual — evita que el ruido de la temperatura haga fluctuar las RPM.
 
 ## Controles (TUI)
 
