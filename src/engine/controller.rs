@@ -16,6 +16,9 @@ pub struct Controller<H: FanHardware> {
     rules_state: RulesState,
     temp_history: VecDeque<f64>,
     rpm_history: Vec<VecDeque<f64>>,
+    /// Último modo comandado + RPM por fan (deadband). `applied.0 == Mode::Auto`
+    /// significa último comando auto; en `Rpm` se guarda `self.mode`.
+    applied: Option<(Mode, Vec<f32>)>,
 }
 
 impl<H: FanHardware> Controller<H> {
@@ -30,6 +33,7 @@ impl<H: FanHardware> Controller<H> {
             rules_state: RulesState::new(),
             temp_history: VecDeque::new(),
             rpm_history,
+            applied: None,
         }
     }
 
@@ -99,25 +103,59 @@ impl<H: FanHardware> Controller<H> {
             now_ms,
         );
 
-        // Aplica la decisión al hardware.
+        // Aplica la decisión al hardware con deadband: solo escribe al SMC si el
+        // target cambió (>= deadband_rpm), cambió el modo, o es el primer
+        // comando. Manual evade el deadband (intención explícita del usuario).
+        // En error SMC, `applied` no se actualiza para ese fan -> reintento
+        // en el tick siguiente.
         let mut status = String::new();
+        let deadband = self.config.global.deadband_rpm;
         match &decision.action {
             FanAction::Auto => {
-                for i in 0..fans.len() {
-                    if let Err(e) = self.hardware.set_fan_mode(i, FanMode::Auto) {
-                        status = format!("error auto fan{i}: {e}");
+                let already_auto = self.applied.as_ref().is_some_and(|(m, _)| *m == Mode::Auto);
+                if !already_auto {
+                    let mut ok = true;
+                    for i in 0..fans.len() {
+                        if let Err(e) = self.hardware.set_fan_mode(i, FanMode::Auto) {
+                            status = format!("error auto fan{i}: {e}");
+                            ok = false;
+                        }
+                    }
+                    if ok {
+                        self.applied = Some((Mode::Auto, vec![0.0; fans.len()]));
                     }
                 }
             }
             FanAction::Rpm(rpms) => {
+                let mut applied_rpms: Vec<f32> = self
+                    .applied
+                    .as_ref()
+                    .map(|(_, r)| r.clone())
+                    .unwrap_or_default();
+                applied_rpms.resize(rpms.len(), 0.0);
+                let same_mode = self.applied.as_ref().is_some_and(|(m, _)| *m == self.mode);
+                let mut wrote = false;
                 for (i, rpm) in rpms.iter().enumerate() {
+                    let skip = same_mode
+                        && self.mode != Mode::Manual
+                        && ((rpm - applied_rpms[i]).abs() as f64) < deadband;
+                    if skip {
+                        continue;
+                    }
                     let res = self
                         .hardware
                         .set_fan_mode(i, FanMode::Manual)
                         .and_then(|_| self.hardware.set_fan_target_rpm(i, *rpm));
-                    if let Err(e) = res {
-                        status = format!("error rpm fan{i}: {e}");
+                    match res {
+                        Ok(()) => {
+                            applied_rpms[i] = *rpm;
+                            wrote = true;
+                        }
+                        Err(e) => status = format!("error rpm fan{i}: {e}"),
                     }
+                }
+                if wrote {
+                    self.applied = Some((self.mode, applied_rpms));
                 }
             }
             FanAction::Hold => {
@@ -163,6 +201,100 @@ mod tests {
             rules: vec![],
             curve: CurveConfig::default(),
         }
+    }
+
+    fn curve_cfg() -> Config {
+        let mut cfg = cfg();
+        cfg.curve.enabled = true;
+        cfg.curve.points = vec![
+            crate::config::CurvePoint {
+                temp: 40.0,
+                rpm: 2000.0,
+            },
+            crate::config::CurvePoint {
+                temp: 80.0,
+                rpm: 6000.0,
+            },
+        ];
+        cfg
+    }
+
+    #[test]
+    fn deadband_skips_identical_target_on_next_tick() {
+        let mut c = Controller::new(MockHardware::new(1), curve_cfg());
+        c.apply_command(Command::SetMode(Mode::Curve));
+        c.hardware_mut().temps[0].celsius = 60.0; // -> 4000 RPM
+        c.tick(0);
+        c.tick(2000);
+        assert_eq!(
+            c.hardware().target_calls,
+            vec![(0, 4000.0)],
+            "target idéntico: una sola escritura"
+        );
+    }
+
+    #[test]
+    fn deadband_allows_change_above_threshold() {
+        let mut c = Controller::new(MockHardware::new(1), curve_cfg());
+        c.apply_command(Command::SetMode(Mode::Curve));
+        c.hardware_mut().temps[0].celsius = 60.0; // 4000 RPM
+        c.tick(0);
+        c.hardware_mut().temps[0].celsius = 62.0; // 4200 RPM (+200 >= 150)
+        c.tick(2000);
+        assert_eq!(c.hardware().target_calls, vec![(0, 4000.0), (0, 4200.0)]);
+    }
+
+    #[test]
+    fn deadband_blocks_change_below_threshold() {
+        let mut c = Controller::new(MockHardware::new(1), curve_cfg());
+        c.apply_command(Command::SetMode(Mode::Curve));
+        c.hardware_mut().temps[0].celsius = 60.0; // 4000 RPM
+        c.tick(0);
+        c.hardware_mut().temps[0].celsius = 61.0; // 4100 RPM (+100 < 150)
+        c.tick(2000);
+        assert_eq!(c.hardware().target_calls, vec![(0, 4000.0)]);
+    }
+
+    #[test]
+    fn manual_mode_bypasses_deadband() {
+        let mut c = Controller::new(MockHardware::new(1), cfg());
+        c.apply_command(Command::SetManualRpm(4000.0));
+        c.tick(0);
+        c.apply_command(Command::SetManualRpm(4050.0)); // delta 50 < 150
+        c.tick(1000);
+        assert_eq!(c.hardware().target_calls, vec![(0, 4000.0), (0, 4050.0)]);
+    }
+
+    #[test]
+    fn auto_mode_not_rewritten_every_tick() {
+        let mut c = Controller::new(MockHardware::new(2), cfg());
+        c.tick(0);
+        c.tick(2000);
+        assert_eq!(c.hardware().mode_calls.len(), 2, "2 fans x 1 write, no 4");
+    }
+
+    #[test]
+    fn mode_change_forces_write_even_if_rpm_same() {
+        let mut c = Controller::new(MockHardware::new(1), curve_cfg());
+        c.apply_command(Command::SetManualRpm(4000.0));
+        c.tick(0);
+        c.apply_command(Command::SetMode(Mode::Curve));
+        c.hardware_mut().temps[0].celsius = 60.0; // misma curva: 4000 RPM
+        c.tick(1000);
+        assert_eq!(c.hardware().target_calls, vec![(0, 4000.0), (0, 4000.0)]);
+    }
+
+    #[test]
+    fn failed_write_retries_next_tick() {
+        let mut c = Controller::new(MockHardware::new(1), curve_cfg());
+        c.apply_command(Command::SetMode(Mode::Curve));
+        c.hardware_mut().temps[0].celsius = 60.0;
+        c.hardware_mut().fail_writes = true;
+        c.tick(0);
+        assert!(c.hardware().target_calls.is_empty());
+        c.hardware_mut().fail_writes = false;
+        c.tick(2000);
+        assert_eq!(c.hardware().target_calls, vec![(0, 4000.0)]);
     }
 
     #[test]
