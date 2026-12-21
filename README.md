@@ -13,6 +13,10 @@ Alternativa ligera a Macs Fan Control, con reglas por umbrales y curvas temp→R
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
   ```
 
+  Nota: si `cargo` no se reconoce tras instalar, abre una terminal nueva o
+  ejecuta `source $HOME/.cargo/env` — rustup añade `~/.cargo/bin` al PATH, pero
+  la sesión actual no lo recarga sola.
+
 - **Xcode Command Line Tools** en el Mac (los usa el toolchain de Rust):
 
   ```bash
