@@ -3,6 +3,25 @@
 Controlador de ventiladores de terminal para macOS Apple Silicon (M1/M2).
 Alternativa ligera a Macs Fan Control, con reglas por umbrales y curvas temp→RPM.
 
+## Requisitos
+
+- **macOS Apple Silicon (M1/M2)** para control real de ventiladores (SMC). En
+  Linux corre con hardware simulado (solo desarrollo).
+- **Rust** (toolchain con `cargo`, edition 2021; probado con 1.100):
+
+  ```bash
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+  ```
+
+- **Xcode Command Line Tools** en el Mac (los usa el toolchain de Rust):
+
+  ```bash
+  xcode-select --install
+  ```
+
+- **sudo** para escribir al SMC (leer sensores no lo requiere, pero la TUI
+  pide root para controlar los ventiladores).
+
 ## Uso
 
 ```bash
