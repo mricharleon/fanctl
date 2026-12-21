@@ -43,6 +43,11 @@ pub fn run<H: FanHardware + Send + 'static>(
     let handle = std::thread::spawn(move || {
         let mut controller = Controller::new(hardware, config);
         let mut last_tick = Instant::now();
+        // Reloj monotónico para `now_ms` (reglas `for_secs`); `last_tick` solo
+        // marca cadencia. Desvía la línea del brief según ruling del
+        // controller: con `last_tick.elapsed()` now_ms sería constante y las
+        // reglas con for_secs nunca dispararían.
+        let start = Instant::now();
         loop {
             // Drena comandos; si el canal se cierra (la UI salió), cleanup y salir.
             let mut quit = false;
@@ -63,7 +68,7 @@ pub fn run<H: FanHardware + Send + 'static>(
 
             let interval = controller.config().global.poll_interval_ms;
             if last_tick.elapsed() >= Duration::from_millis(interval) {
-                let now = last_tick.elapsed().as_millis() as u64;
+                let now = start.elapsed().as_millis() as u64;
                 let snap = controller.tick(now);
                 if snap_tx.send(snap).is_err() {
                     cleanup(&mut controller);
