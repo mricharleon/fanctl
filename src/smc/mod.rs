@@ -35,7 +35,13 @@ impl<T: SmcTransport> SmcHardware<T> {
         // Descubrir sensores de temp (keys conocidas + probe)
         let temp_keys = Self::discover_temp_keys(&mut transport);
 
-        Ok(SmcHardware { transport, fan_count, mode_casing, has_ftst, temp_keys })
+        Ok(SmcHardware {
+            transport,
+            fan_count,
+            mode_casing,
+            has_ftst,
+            temp_keys,
+        })
     }
 
     fn read_key_f64(transport: &mut T, key: u32) -> Result<f64> {
@@ -44,23 +50,26 @@ impl<T: SmcTransport> SmcHardware<T> {
         let info = transport.call(&info_req).context("keyinfo call")?;
         parse_response(&info)?;
         let data_size = u32::from_le_bytes([
-            info[OFF_KEYINFO_DATA_SIZE], info[OFF_KEYINFO_DATA_SIZE + 1],
-            info[OFF_KEYINFO_DATA_SIZE + 2], info[OFF_KEYINFO_DATA_SIZE + 3],
+            info[OFF_KEYINFO_DATA_SIZE],
+            info[OFF_KEYINFO_DATA_SIZE + 1],
+            info[OFF_KEYINFO_DATA_SIZE + 2],
+            info[OFF_KEYINFO_DATA_SIZE + 3],
         ]);
         let data_type = u32::from_le_bytes([
-            info[OFF_KEYINFO_DATA_TYPE], info[OFF_KEYINFO_DATA_TYPE + 1],
-            info[OFF_KEYINFO_DATA_TYPE + 2], info[OFF_KEYINFO_DATA_TYPE + 3],
+            info[OFF_KEYINFO_DATA_TYPE],
+            info[OFF_KEYINFO_DATA_TYPE + 1],
+            info[OFF_KEYINFO_DATA_TYPE + 2],
+            info[OFF_KEYINFO_DATA_TYPE + 3],
         ]);
         // T4-C2: un keyinfo malformado puede reportar data_size > capacidad del
         // payload (80-48=32 bytes); sin clamp el slice de abajo paniquea.
         let data_size = data_size.min((SMC_STRUCT_SIZE - OFF_BYTES) as u32); // capacidad del payload
-        // read bytes
+                                                                             // read bytes
         let read_req = build_read_request(key, data_size);
         let out = transport.call(&read_req).context("read call")?;
         parse_response(&out)?;
         let bytes = &out[OFF_BYTES..OFF_BYTES + data_size as usize];
-        decode_value(data_type, bytes)
-            .with_context(|| format!("decodifying key {}", unfourcc(key)))
+        decode_value(data_type, bytes).with_context(|| format!("decodifying key {}", unfourcc(key)))
     }
 
     fn key_exists(transport: &mut T, key: u32) -> bool {
@@ -82,7 +91,9 @@ impl<T: SmcTransport> SmcHardware<T> {
     }
 
     fn discover_temp_keys(transport: &mut T) -> Vec<(u32, String)> {
-        let candidates = ["TC0P", "Tp09", "Tp0T", "TPT0", "TG0P", "Tg0T", "TB0T", "TC0D", "TCGC"];
+        let candidates = [
+            "TC0P", "Tp09", "Tp0T", "TPT0", "TG0P", "Tg0T", "TB0T", "TC0D", "TCGC",
+        ];
         let mut out = Vec::new();
         for c in candidates {
             let k = fourcc(c);
@@ -146,7 +157,10 @@ impl<T: SmcTransport> FanHardware for SmcHardware<T> {
         let mut temps = Vec::new();
         for (key, name) in &self.temp_keys {
             if let Ok(v) = Self::read_key_f64(&mut self.transport, *key) {
-                temps.push(TempReading { sensor: name.clone(), celsius: v as f32 });
+                temps.push(TempReading {
+                    sensor: name.clone(),
+                    celsius: v as f32,
+                });
             }
         }
         Ok(temps)

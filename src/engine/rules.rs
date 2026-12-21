@@ -1,8 +1,8 @@
 //! Evaluación de reglas por umbrales con seguimiento de duración (puro).
 
-use std::collections::HashMap;
 use crate::config::{Condition, Op, Rule};
 use crate::hardware::TempReading;
+use std::collections::HashMap;
 
 #[derive(Debug, Default)]
 pub struct RulesState {
@@ -45,7 +45,7 @@ pub fn evaluate(
         }
         if condition_met(&rule.condition, temps) {
             let entry = state.satisfied_since.entry(idx).or_insert(now_ms);
-            let required_ms = rule.condition.for_secs.unwrap_or(0) * 1000;
+            let required_ms = rule.condition.for_secs.unwrap_or(0).saturating_mul(1000);
             if now_ms.saturating_sub(*entry) >= required_ms {
                 return Some(idx);
             }
@@ -65,13 +65,21 @@ mod tests {
         Rule {
             name: name.into(),
             enabled: true,
-            condition: Condition { sensor: "CPU".into(), op, value, for_secs },
+            condition: Condition {
+                sensor: "CPU".into(),
+                op,
+                value,
+                for_secs,
+            },
             action: Action::Auto,
         }
     }
 
     fn cpu_temp(c: f32) -> Vec<TempReading> {
-        vec![TempReading { sensor: "CPU".into(), celsius: c }]
+        vec![TempReading {
+            sensor: "CPU".into(),
+            celsius: c,
+        }]
     }
 
     #[test]
@@ -88,7 +96,10 @@ mod tests {
         let mut state = RulesState::new();
         assert_eq!(evaluate(&rules, &cpu_temp(50.0), &mut state, 0), None);
         assert_eq!(evaluate(&rules, &cpu_temp(50.0), &mut state, 299_000), None);
-        assert_eq!(evaluate(&rules, &cpu_temp(50.0), &mut state, 300_000), Some(0));
+        assert_eq!(
+            evaluate(&rules, &cpu_temp(50.0), &mut state, 300_000),
+            Some(0)
+        );
     }
 
     #[test]
@@ -98,14 +109,17 @@ mod tests {
         assert_eq!(evaluate(&rules, &cpu_temp(50.0), &mut state, 0), None);
         assert_eq!(evaluate(&rules, &cpu_temp(70.0), &mut state, 100_000), None); // rompe -> reset
         assert_eq!(evaluate(&rules, &cpu_temp(50.0), &mut state, 200_000), None); // reinicia timer
-        assert_eq!(evaluate(&rules, &cpu_temp(50.0), &mut state, 500_000), Some(0)); // 300s completos tras reinicio
+        assert_eq!(
+            evaluate(&rules, &cpu_temp(50.0), &mut state, 500_000),
+            Some(0)
+        ); // 300s completos tras reinicio
     }
 
     #[test]
     fn first_fully_satisfied_rule_wins() {
         let rules = vec![
             rule("alto", Op::Above, 80.0, Some(300)), // pending duración
-            rule("inmediato", Op::Above, 90.0, None),  // se cumple ya
+            rule("inmediato", Op::Above, 90.0, None), // se cumple ya
         ];
         let mut state = RulesState::new();
         assert_eq!(evaluate(&rules, &cpu_temp(95.0), &mut state, 0), Some(1));
@@ -124,7 +138,10 @@ mod tests {
     fn missing_sensor_does_not_match() {
         let rules = vec![rule("r", Op::Above, 80.0, None)];
         let mut state = RulesState::new();
-        let temps = vec![TempReading { sensor: "GPU".into(), celsius: 95.0 }];
+        let temps = vec![TempReading {
+            sensor: "GPU".into(),
+            celsius: 95.0,
+        }];
         assert_eq!(evaluate(&rules, &temps, &mut state, 0), None);
     }
 }

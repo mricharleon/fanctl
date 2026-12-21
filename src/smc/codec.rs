@@ -130,7 +130,13 @@ pub fn build_read_request(key: u32, data_size: u32) -> [u8; SMC_STRUCT_SIZE] {
     buf
 }
 
-pub fn build_write_request(key: u32, data_type: u32, data_size: u32, payload: &[u8]) -> [u8; SMC_STRUCT_SIZE] {
+/// T3-M2: truncado defensivo; los callers actuales (write_ui8/write_flt) pasan payloads de <= 4 bytes.
+pub fn build_write_request(
+    key: u32,
+    data_type: u32,
+    data_size: u32,
+    payload: &[u8],
+) -> [u8; SMC_STRUCT_SIZE] {
     let mut buf = [0u8; SMC_STRUCT_SIZE];
     buf[OFF_KEY..OFF_KEY + 4].copy_from_slice(&key.to_le_bytes());
     buf[OFF_KEYINFO_DATA_SIZE..OFF_KEYINFO_DATA_SIZE + 4].copy_from_slice(&data_size.to_le_bytes());
@@ -221,7 +227,10 @@ mod tests {
     #[test]
     fn encode_fpe2_big_endian() {
         // 3000.0 * 4 = 12000 -> BE
-        assert_eq!(encode_fpe2(3000.0), [(12000u16 >> 8) as u8, (12000u16 & 0xff) as u8]);
+        assert_eq!(
+            encode_fpe2(3000.0),
+            [(12000u16 >> 8) as u8, (12000u16 & 0xff) as u8]
+        );
     }
 
     #[test]
@@ -236,7 +245,10 @@ mod tests {
     fn build_read_request_sets_size_and_cmd() {
         let req = build_read_request(fourcc("F0Ac"), 4);
         assert_eq!(&req[OFF_KEY..OFF_KEY + 4], &fourcc("F0Ac").to_le_bytes());
-        assert_eq!(&req[OFF_KEYINFO_DATA_SIZE..OFF_KEYINFO_DATA_SIZE + 4], &4u32.to_le_bytes());
+        assert_eq!(
+            &req[OFF_KEYINFO_DATA_SIZE..OFF_KEYINFO_DATA_SIZE + 4],
+            &4u32.to_le_bytes()
+        );
         assert_eq!(req[OFF_DATA8], CMD_READ_BYTES);
     }
 
@@ -244,8 +256,14 @@ mod tests {
     fn build_write_request_sets_type_size_payload_cmd() {
         let payload = encode_flt(4000.0);
         let req = build_write_request(fourcc("F0Tg"), fourcc("flt "), 4, &payload);
-        assert_eq!(&req[OFF_KEYINFO_DATA_TYPE..OFF_KEYINFO_DATA_TYPE + 4], &fourcc("flt ").to_le_bytes());
-        assert_eq!(&req[OFF_KEYINFO_DATA_SIZE..OFF_KEYINFO_DATA_SIZE + 4], &4u32.to_le_bytes());
+        assert_eq!(
+            &req[OFF_KEYINFO_DATA_TYPE..OFF_KEYINFO_DATA_TYPE + 4],
+            &fourcc("flt ").to_le_bytes()
+        );
+        assert_eq!(
+            &req[OFF_KEYINFO_DATA_SIZE..OFF_KEYINFO_DATA_SIZE + 4],
+            &4u32.to_le_bytes()
+        );
         assert_eq!(&req[OFF_BYTES..OFF_BYTES + 4], &payload);
         assert_eq!(req[OFF_DATA8], CMD_WRITE_BYTES);
     }

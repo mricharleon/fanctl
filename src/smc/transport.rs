@@ -36,15 +36,31 @@ impl MockTransport {
     pub fn insert_flt(&mut self, key: &str, value: f64, writable: bool) {
         self.keys.insert(
             fourcc(key),
-            MockKey { data_type: fourcc("flt "), data_size: 4, value, writable },
+            MockKey {
+                data_type: fourcc("flt "),
+                data_size: 4,
+                value,
+                writable,
+            },
         );
     }
 
     pub fn insert_ui8(&mut self, key: &str, value: f64, writable: bool) {
         self.keys.insert(
             fourcc(key),
-            MockKey { data_type: fourcc("ui8 "), data_size: 1, value, writable },
+            MockKey {
+                data_type: fourcc("ui8 "),
+                data_size: 1,
+                value,
+                writable,
+            },
         );
+    }
+}
+
+impl Default for MockTransport {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -52,7 +68,10 @@ impl SmcTransport for MockTransport {
     fn call(&mut self, input: &[u8; SMC_STRUCT_SIZE]) -> anyhow::Result<[u8; SMC_STRUCT_SIZE]> {
         self.calls.push(*input);
         let key = u32::from_le_bytes([
-            input[OFF_KEY], input[OFF_KEY + 1], input[OFF_KEY + 2], input[OFF_KEY + 3],
+            input[OFF_KEY],
+            input[OFF_KEY + 1],
+            input[OFF_KEY + 2],
+            input[OFF_KEY + 3],
         ]);
         let cmd = input[OFF_DATA8];
         let mut out = [0u8; SMC_STRUCT_SIZE];
@@ -92,8 +111,7 @@ impl SmcTransport for MockTransport {
                     out[OFF_RESULT] = 0x82;
                     return Ok(out);
                 }
-                let payload: Vec<u8> =
-                    input[OFF_BYTES..OFF_BYTES + k.data_size as usize].to_vec();
+                let payload: Vec<u8> = input[OFF_BYTES..OFF_BYTES + k.data_size as usize].to_vec();
                 self.writes.push((key, payload.clone()));
                 if let Some(v) = decode_value(k.data_type, &payload) {
                     k.value = v;

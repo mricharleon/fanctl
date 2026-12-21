@@ -21,10 +21,16 @@ mod tests {
 
     #[test]
     fn detects_critical_temp() {
-        let temps = vec![TempReading { sensor: "CPU".into(), celsius: 96.0 }];
+        let temps = vec![TempReading {
+            sensor: "CPU".into(),
+            celsius: 96.0,
+        }];
         assert!(exceeds_critical(&temps, "CPU", 95.0));
         assert!(!exceeds_critical(&temps, "GPU", 95.0));
-        let cool = vec![TempReading { sensor: "CPU".into(), celsius: 50.0 }];
+        let cool = vec![TempReading {
+            sensor: "CPU".into(),
+            celsius: 50.0,
+        }];
         assert!(!exceeds_critical(&cool, "CPU", 95.0));
     }
 

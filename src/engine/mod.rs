@@ -63,7 +63,10 @@ pub fn decide(
 ) -> Decision {
     // 1. Failsafe: temp crítica -> siempre auto, sin importar el modo.
     if exceeds_critical(temps, &config.global.sensor, config.global.critical_temp) {
-        return Decision { action: FanAction::Auto, active_rule: None };
+        return Decision {
+            action: FanAction::Auto,
+            active_rule: None,
+        };
     }
 
     let sensor_temp = temps
@@ -84,10 +87,19 @@ pub fn decide(
     };
 
     match mode {
-        Mode::Auto => Decision { action: FanAction::Auto, active_rule: None },
+        Mode::Auto => Decision {
+            action: FanAction::Auto,
+            active_rule: None,
+        },
         Mode::Manual => match manual_rpm {
-            Some(rpm) => Decision { action: FanAction::Rpm(clamp_for_fans(rpm as f64)), active_rule: None },
-            None => Decision { action: FanAction::Hold, active_rule: None },
+            Some(rpm) => Decision {
+                action: FanAction::Rpm(clamp_for_fans(rpm as f64)),
+                active_rule: None,
+            },
+            None => Decision {
+                action: FanAction::Hold,
+                active_rule: None,
+            },
         },
         Mode::Rules => match rules::evaluate(&config.rules, temps, rules_state, now_ms) {
             Some(idx) => {
@@ -96,16 +108,28 @@ pub fn decide(
                     Action::Auto => FanAction::Auto,
                     Action::Rpm { rpm } => FanAction::Rpm(clamp_for_fans(*rpm)),
                 };
-                Decision { action, active_rule: Some(rule.name.clone()) }
+                Decision {
+                    action,
+                    active_rule: Some(rule.name.clone()),
+                }
             }
             None => fallback(config, sensor_temp, fans),
         },
         Mode::Curve => match (config.curve.enabled, sensor_temp) {
             (true, Some(temp)) => match interpolate(&config.curve.points, temp) {
-                Some(rpm) => Decision { action: FanAction::Rpm(clamp_for_fans(rpm)), active_rule: None },
-                None => Decision { action: FanAction::Auto, active_rule: None },
+                Some(rpm) => Decision {
+                    action: FanAction::Rpm(clamp_for_fans(rpm)),
+                    active_rule: None,
+                },
+                None => Decision {
+                    action: FanAction::Auto,
+                    active_rule: None,
+                },
             },
-            _ => Decision { action: FanAction::Auto, active_rule: None },
+            _ => Decision {
+                action: FanAction::Auto,
+                active_rule: None,
+            },
         },
     }
 }
@@ -122,11 +146,17 @@ fn fallback(config: &Config, sensor_temp: Option<f64>, fans: &[FanReading]) -> D
                         clamp_rpm(rpm, lo, f.max_rpm as f64) as f32
                     })
                     .collect();
-                return Decision { action: FanAction::Rpm(rpms), active_rule: None };
+                return Decision {
+                    action: FanAction::Rpm(rpms),
+                    active_rule: None,
+                };
             }
         }
     }
-    Decision { action: FanAction::Auto, active_rule: None }
+    Decision {
+        action: FanAction::Auto,
+        active_rule: None,
+    }
 }
 
 #[cfg(test)]
@@ -136,22 +166,44 @@ mod decide_tests {
     use crate::hardware::{FanMode, FanReading};
 
     fn fan(max: f32) -> FanReading {
-        FanReading { index: 0, actual_rpm: 0.0, target_rpm: 0.0, min_rpm: 1200.0, max_rpm: max, mode: FanMode::Auto }
+        FanReading {
+            index: 0,
+            actual_rpm: 0.0,
+            target_rpm: 0.0,
+            min_rpm: 1200.0,
+            max_rpm: max,
+            mode: FanMode::Auto,
+        }
     }
 
     fn cpu(c: f32) -> Vec<TempReading> {
-        vec![TempReading { sensor: "CPU".into(), celsius: c }]
+        vec![TempReading {
+            sensor: "CPU".into(),
+            celsius: c,
+        }]
     }
 
     fn config_with_rules(rules: Vec<Rule>) -> Config {
-        Config { global: GlobalConfig::default(), rules, curve: CurveConfig::default() }
+        Config {
+            global: GlobalConfig::default(),
+            rules,
+            curve: CurveConfig::default(),
+        }
     }
 
     #[test]
     fn auto_mode_returns_auto() {
         let cfg = config_with_rules(vec![]);
         let mut state = RulesState::new();
-        let d = decide(Mode::Auto, &cfg, &cpu(50.0), &[fan(5000.0)], &mut state, None, 0);
+        let d = decide(
+            Mode::Auto,
+            &cfg,
+            &cpu(50.0),
+            &[fan(5000.0)],
+            &mut state,
+            None,
+            0,
+        );
         assert_eq!(d.action, FanAction::Auto);
     }
 
@@ -159,9 +211,25 @@ mod decide_tests {
     fn manual_mode_clamps_rpm() {
         let cfg = config_with_rules(vec![]);
         let mut state = RulesState::new();
-        let d = decide(Mode::Manual, &cfg, &cpu(50.0), &[fan(5000.0)], &mut state, Some(6000.0), 0);
+        let d = decide(
+            Mode::Manual,
+            &cfg,
+            &cpu(50.0),
+            &[fan(5000.0)],
+            &mut state,
+            Some(6000.0),
+            0,
+        );
         assert_eq!(d.action, FanAction::Rpm(vec![5000.0])); // clamp max
-        let d = decide(Mode::Manual, &cfg, &cpu(50.0), &[fan(5000.0)], &mut state, Some(500.0), 0);
+        let d = decide(
+            Mode::Manual,
+            &cfg,
+            &cpu(50.0),
+            &[fan(5000.0)],
+            &mut state,
+            Some(500.0),
+            0,
+        );
         assert_eq!(d.action, FanAction::Rpm(vec![1200.0])); // clamp min
     }
 
@@ -169,7 +237,15 @@ mod decide_tests {
     fn manual_without_rpm_holds() {
         let cfg = config_with_rules(vec![]);
         let mut state = RulesState::new();
-        let d = decide(Mode::Manual, &cfg, &cpu(50.0), &[fan(5000.0)], &mut state, None, 0);
+        let d = decide(
+            Mode::Manual,
+            &cfg,
+            &cpu(50.0),
+            &[fan(5000.0)],
+            &mut state,
+            None,
+            0,
+        );
         assert_eq!(d.action, FanAction::Hold);
     }
 
@@ -177,7 +253,15 @@ mod decide_tests {
     fn critical_temp_forces_auto_over_everything() {
         let cfg = config_with_rules(vec![]);
         let mut state = RulesState::new();
-        let d = decide(Mode::Manual, &cfg, &cpu(96.0), &[fan(5000.0)], &mut state, Some(4000.0), 0);
+        let d = decide(
+            Mode::Manual,
+            &cfg,
+            &cpu(96.0),
+            &[fan(5000.0)],
+            &mut state,
+            Some(4000.0),
+            0,
+        );
         assert_eq!(d.action, FanAction::Auto);
     }
 
@@ -186,12 +270,25 @@ mod decide_tests {
         let r = Rule {
             name: "refuerzo".into(),
             enabled: true,
-            condition: crate::config::Condition { sensor: "CPU".into(), op: crate::config::Op::Above, value: 85.0, for_secs: None },
+            condition: crate::config::Condition {
+                sensor: "CPU".into(),
+                op: crate::config::Op::Above,
+                value: 85.0,
+                for_secs: None,
+            },
             action: Action::Rpm { rpm: 4500.0 },
         };
         let cfg = config_with_rules(vec![r]);
         let mut state = RulesState::new();
-        let d = decide(Mode::Rules, &cfg, &cpu(90.0), &[fan(5000.0)], &mut state, None, 0);
+        let d = decide(
+            Mode::Rules,
+            &cfg,
+            &cpu(90.0),
+            &[fan(5000.0)],
+            &mut state,
+            None,
+            0,
+        );
         assert_eq!(d.action, FanAction::Rpm(vec![4500.0]));
         assert_eq!(d.active_rule, Some("refuerzo".into()));
     }
@@ -200,7 +297,15 @@ mod decide_tests {
     fn rules_mode_falls_back_to_auto() {
         let cfg = config_with_rules(vec![]);
         let mut state = RulesState::new();
-        let d = decide(Mode::Rules, &cfg, &cpu(50.0), &[fan(5000.0)], &mut state, None, 0);
+        let d = decide(
+            Mode::Rules,
+            &cfg,
+            &cpu(50.0),
+            &[fan(5000.0)],
+            &mut state,
+            None,
+            0,
+        );
         assert_eq!(d.action, FanAction::Auto);
     }
 
@@ -211,7 +316,15 @@ mod decide_tests {
         let mut state = RulesState::new();
         // min_rpm (6000) > max_rpm del fan (5000): lo = min(6000, 5000) = 5000;
         // clamp(3000, 5000, 5000) = 5000. Sin el bound por fan, clamp paniquea.
-        let d = decide(Mode::Manual, &cfg, &cpu(50.0), &[fan(5000.0)], &mut state, Some(3000.0), 0);
+        let d = decide(
+            Mode::Manual,
+            &cfg,
+            &cpu(50.0),
+            &[fan(5000.0)],
+            &mut state,
+            Some(3000.0),
+            0,
+        );
         assert_eq!(d.action, FanAction::Rpm(vec![5000.0]));
     }
 
@@ -220,12 +333,37 @@ mod decide_tests {
         let mut cfg = config_with_rules(vec![]);
         cfg.curve = CurveConfig {
             enabled: true,
-            points: vec![CurvePoint { temp: 40.0, rpm: 2000.0 }, CurvePoint { temp: 80.0, rpm: 6000.0 }],
+            points: vec![
+                CurvePoint {
+                    temp: 40.0,
+                    rpm: 2000.0,
+                },
+                CurvePoint {
+                    temp: 80.0,
+                    rpm: 6000.0,
+                },
+            ],
         };
         let mut state = RulesState::new();
-        let d = decide(Mode::Curve, &cfg, &cpu(60.0), &[fan(5000.0)], &mut state, None, 0);
+        let d = decide(
+            Mode::Curve,
+            &cfg,
+            &cpu(60.0),
+            &[fan(5000.0)],
+            &mut state,
+            None,
+            0,
+        );
         assert_eq!(d.action, FanAction::Rpm(vec![4000.0])); // midpoint
-        let d = decide(Mode::Curve, &cfg, &cpu(60.0), &[fan(3000.0)], &mut state, None, 0);
+        let d = decide(
+            Mode::Curve,
+            &cfg,
+            &cpu(60.0),
+            &[fan(3000.0)],
+            &mut state,
+            None,
+            0,
+        );
         assert_eq!(d.action, FanAction::Rpm(vec![3000.0])); // clamp max
     }
 }

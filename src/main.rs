@@ -24,9 +24,7 @@ fn main() -> Result<()> {
 
     #[cfg(not(target_os = "macos"))]
     {
-        eprintln!(
-            "fanctl controla ventiladores reales solo en macOS (AppleSMC)."
-        );
+        eprintln!("fanctl controla ventiladores reales solo en macOS (AppleSMC).");
         eprintln!(
             "En {} se usa hardware simulado (MockHardware) para desarrollo.",
             std::env::consts::OS

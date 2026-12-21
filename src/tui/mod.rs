@@ -85,6 +85,7 @@ pub fn run<H: FanHardware + Send + 'static>(
 
     // Soltar cmd_tx -> el hilo de evaluación detecta la desconexión y hace cleanup.
     drop(cmd_tx);
+    // T12-M1: se traga el panic del hilo (join -> Err); Finding 1 eliminó el único vector de panic conocido (clamp min_rpm>max_rpm).
     let _ = handle.join();
 
     disable_raw_mode()?;

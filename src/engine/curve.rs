@@ -10,7 +10,11 @@ pub fn interpolate(points: &[CurvePoint], temp: f64) -> Option<f64> {
         return None;
     }
     let mut pts: Vec<&CurvePoint> = points.iter().collect();
-    pts.sort_by(|a, b| a.temp.partial_cmp(&b.temp).unwrap_or(std::cmp::Ordering::Equal));
+    pts.sort_by(|a, b| {
+        a.temp
+            .partial_cmp(&b.temp)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
 
     if temp <= pts[0].temp {
         return Some(pts[0].rpm);
@@ -38,9 +42,18 @@ mod tests {
 
     fn pts() -> Vec<CurvePoint> {
         vec![
-            CurvePoint { temp: 40.0, rpm: 2000.0 },
-            CurvePoint { temp: 70.0, rpm: 4000.0 },
-            CurvePoint { temp: 90.0, rpm: 6000.0 },
+            CurvePoint {
+                temp: 40.0,
+                rpm: 2000.0,
+            },
+            CurvePoint {
+                temp: 70.0,
+                rpm: 4000.0,
+            },
+            CurvePoint {
+                temp: 90.0,
+                rpm: 6000.0,
+            },
         ]
     }
 
@@ -72,7 +85,10 @@ mod tests {
 
     #[test]
     fn single_point() {
-        let p = vec![CurvePoint { temp: 50.0, rpm: 3000.0 }];
+        let p = vec![CurvePoint {
+            temp: 50.0,
+            rpm: 3000.0,
+        }];
         assert_eq!(interpolate(&p, 40.0), Some(3000.0));
         assert_eq!(interpolate(&p, 60.0), Some(3000.0));
     }
@@ -80,8 +96,14 @@ mod tests {
     #[test]
     fn unsorted_points_are_sorted() {
         let p = vec![
-            CurvePoint { temp: 90.0, rpm: 6000.0 },
-            CurvePoint { temp: 40.0, rpm: 2000.0 },
+            CurvePoint {
+                temp: 90.0,
+                rpm: 6000.0,
+            },
+            CurvePoint {
+                temp: 40.0,
+                rpm: 2000.0,
+            },
         ];
         assert!((interpolate(&p, 65.0).unwrap() - 4000.0).abs() < 0.01);
     }

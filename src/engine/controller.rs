@@ -1,10 +1,10 @@
 //! Controller: orquesta hardware + motor + historial. Testeable con MockHardware.
 
-use std::collections::VecDeque;
 use crate::config::Config;
-use crate::engine::{decide, Command, FanAction, Mode, Snapshot};
 use crate::engine::rules::RulesState;
+use crate::engine::{decide, Command, FanAction, Mode, Snapshot};
 use crate::hardware::{FanHardware, FanMode};
+use std::collections::VecDeque;
 
 const HISTORY_LEN: usize = 150;
 
@@ -133,7 +133,11 @@ impl<H: FanHardware> Controller<H> {
             manual_rpm: self.manual_rpm,
             status,
             temp_history: self.temp_history.iter().copied().collect(),
-            rpm_history: self.rpm_history.iter().map(|h| h.iter().copied().collect()).collect(),
+            rpm_history: self
+                .rpm_history
+                .iter()
+                .map(|h| h.iter().copied().collect())
+                .collect(),
         }
     }
 }
@@ -151,10 +155,14 @@ mod tests {
     use crate::config::{Action, Condition, Config, CurveConfig, GlobalConfig, Op, Rule};
     // FIX (compile-fix): MockHardware vive en crate::hardware::mock; el brief
     // importaba crate::hardware::MockHardware, que no existe (sin re-export).
-    use crate::hardware::{FanMode, mock::MockHardware};
+    use crate::hardware::{mock::MockHardware, FanMode};
 
     fn cfg() -> Config {
-        Config { global: GlobalConfig::default(), rules: vec![], curve: CurveConfig::default() }
+        Config {
+            global: GlobalConfig::default(),
+            rules: vec![],
+            curve: CurveConfig::default(),
+        }
     }
 
     #[test]
@@ -185,7 +193,12 @@ mod tests {
         cfg.rules.push(Rule {
             name: "refuerzo".into(),
             enabled: true,
-            condition: Condition { sensor: "CPU".into(), op: Op::Above, value: 85.0, for_secs: None },
+            condition: Condition {
+                sensor: "CPU".into(),
+                op: Op::Above,
+                value: 85.0,
+                for_secs: None,
+            },
             action: Action::Rpm { rpm: 4500.0 },
         });
         let mut c = Controller::new(MockHardware::new(1), cfg);
@@ -212,7 +225,12 @@ mod tests {
         cfg.rules.push(Rule {
             name: "dwell".into(),
             enabled: true,
-            condition: Condition { sensor: "CPU".into(), op: Op::Above, value: 85.0, for_secs: Some(60) },
+            condition: Condition {
+                sensor: "CPU".into(),
+                op: Op::Above,
+                value: 85.0,
+                for_secs: Some(60),
+            },
             action: Action::Rpm { rpm: 4500.0 },
         });
         let mut c = Controller::new(MockHardware::new(1), cfg.clone());

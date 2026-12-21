@@ -90,11 +90,19 @@ impl App {
             KeyCode::Char('r') => Some(Command::SetMode(Mode::Rules)),
             KeyCode::Char('c') => Some(Command::SetMode(Mode::Curve)),
             KeyCode::Char('+') | KeyCode::Char('=') => {
-                let cur = self.snapshot.as_ref().and_then(|s| s.manual_rpm).unwrap_or(2000.0);
+                let cur = self
+                    .snapshot
+                    .as_ref()
+                    .and_then(|s| s.manual_rpm)
+                    .unwrap_or(2000.0);
                 Some(Command::SetManualRpm(cur + 250.0))
             }
             KeyCode::Char('-') => {
-                let cur = self.snapshot.as_ref().and_then(|s| s.manual_rpm).unwrap_or(2000.0);
+                let cur = self
+                    .snapshot
+                    .as_ref()
+                    .and_then(|s| s.manual_rpm)
+                    .unwrap_or(2000.0);
                 Some(Command::SetManualRpm((cur - 250.0).max(0.0)))
             }
             _ => None,
@@ -149,7 +157,8 @@ impl App {
         match key.code {
             KeyCode::Down | KeyCode::Char('j') => {
                 if !self.config.curve.points.is_empty() {
-                    self.selected_point = (self.selected_point + 1).min(self.config.curve.points.len() - 1);
+                    self.selected_point =
+                        (self.selected_point + 1).min(self.config.curve.points.len() - 1);
                 }
             }
             KeyCode::Up | KeyCode::Char('k') => {
@@ -180,16 +189,17 @@ impl App {
                 }
             }
             KeyCode::Char('a') => {
-                self.config.curve.points.push(CurvePoint { temp: 50.0, rpm: 3000.0 });
+                self.config.curve.points.push(CurvePoint {
+                    temp: 50.0,
+                    rpm: 3000.0,
+                });
                 self.config_dirty = true;
             }
-            KeyCode::Char('d') => {
-                if self.selected_point < self.config.curve.points.len() {
-                    self.config.curve.points.remove(self.selected_point);
-                    self.config_dirty = true;
-                    if self.selected_point > 0 {
-                        self.selected_point -= 1;
-                    }
+            KeyCode::Char('d') if self.selected_point < self.config.curve.points.len() => {
+                self.config.curve.points.remove(self.selected_point);
+                self.config_dirty = true;
+                if self.selected_point > 0 {
+                    self.selected_point -= 1;
                 }
             }
             _ => {}
@@ -233,9 +243,18 @@ mod tests {
     #[test]
     fn dashboard_mode_keys_return_commands() {
         let mut a = app();
-        assert_eq!(a.handle_key(key(KeyCode::Char('r'))), Some(Command::SetMode(Mode::Rules)));
-        assert_eq!(a.handle_key(key(KeyCode::Char('m'))), Some(Command::SetMode(Mode::Manual)));
-        assert_eq!(a.handle_key(key(KeyCode::Char('a'))), Some(Command::SetMode(Mode::Auto)));
+        assert_eq!(
+            a.handle_key(key(KeyCode::Char('r'))),
+            Some(Command::SetMode(Mode::Rules))
+        );
+        assert_eq!(
+            a.handle_key(key(KeyCode::Char('m'))),
+            Some(Command::SetMode(Mode::Manual))
+        );
+        assert_eq!(
+            a.handle_key(key(KeyCode::Char('a'))),
+            Some(Command::SetMode(Mode::Auto))
+        );
     }
 
     #[test]
@@ -244,7 +263,12 @@ mod tests {
         a.config.rules.push(Rule {
             name: "r".into(),
             enabled: true,
-            condition: Condition { sensor: "CPU".into(), op: Op::Above, value: 80.0, for_secs: None },
+            condition: Condition {
+                sensor: "CPU".into(),
+                op: Op::Above,
+                value: 80.0,
+                for_secs: None,
+            },
             action: Action::Rpm { rpm: 4000.0 },
         });
         a.tab = Tab::Rules;
@@ -259,7 +283,12 @@ mod tests {
         a.config.rules.push(Rule {
             name: "r".into(),
             enabled: true,
-            condition: Condition { sensor: "CPU".into(), op: Op::Above, value: 80.0, for_secs: None },
+            condition: Condition {
+                sensor: "CPU".into(),
+                op: Op::Above,
+                value: 80.0,
+                for_secs: None,
+            },
             action: Action::Auto,
         });
         a.tab = Tab::Rules;

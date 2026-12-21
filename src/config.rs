@@ -122,8 +122,8 @@ impl Config {
         if !path.exists() {
             return Ok(Config::default());
         }
-        let text = fs::read_to_string(path)
-            .with_context(|| format!("leyendo {}", path.display()))?;
+        let text =
+            fs::read_to_string(path).with_context(|| format!("leyendo {}", path.display()))?;
         match toml::from_str::<Config>(&text) {
             Ok(cfg) => Ok(cfg),
             Err(e) => {
@@ -145,8 +145,7 @@ impl Config {
 
     pub fn save(&self, path: &Path) -> Result<()> {
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .with_context(|| format!("creando {}", parent.display()))?;
+            fs::create_dir_all(parent).with_context(|| format!("creando {}", parent.display()))?;
         }
         let text = toml::to_string_pretty(self).context("serializando config")?;
         fs::write(path, text).with_context(|| format!("escribiendo {}", path.display()))?;
@@ -241,7 +240,7 @@ points = [
         fs::write(&path, "esto = = no es toml válido [[[ ").unwrap();
         let cfg = Config::load(&path).unwrap();
         assert_eq!(cfg.global.poll_interval_ms, 2000); // defaults
-        // backup creado
+                                                       // backup creado
         let backup = dir.join("config.toml.corrupt");
         assert!(backup.exists());
         let _ = fs::remove_dir_all(&dir);

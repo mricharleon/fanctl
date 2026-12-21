@@ -25,7 +25,10 @@ impl MockHardware {
             .collect();
         MockHardware {
             fans,
-            temps: vec![TempReading { sensor: "CPU".into(), celsius: 45.0 }],
+            temps: vec![TempReading {
+                sensor: "CPU".into(),
+                celsius: 45.0,
+            }],
             mode_calls: Vec::new(),
             target_calls: Vec::new(),
             fail_writes: false,
@@ -77,7 +80,10 @@ mod tests {
     #[test]
     fn mock_reads_configured_fans_and_temps() {
         let mut hw = MockHardware::new(2);
-        hw.temps = vec![TempReading { sensor: "CPU".into(), celsius: 55.0 }];
+        hw.temps = vec![TempReading {
+            sensor: "CPU".into(),
+            celsius: 55.0,
+        }];
         let fans = hw.read_fans().unwrap();
         assert_eq!(fans.len(), 2);
         assert_eq!(hw.fan_count(), 2);
