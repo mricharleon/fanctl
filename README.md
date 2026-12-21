@@ -49,7 +49,9 @@ La config se guarda en `~/.config/fanctl/config.toml`.
 
 > El modo curva del Dashboard solo aplica RPM si la curva está **ON** (tecla
 > `e` en la tab Curvas). Con la curva OFF, el modo curva devuelve los
-> ventiladores a auto.
+> ventiladores a auto. Por debajo del primer punto de la curva también se
+> devuelve a auto (así los ventiladores pueden parar en frío); el preview del
+> tab Curvas muestra `auto` en ese caso.
 
 ## Dashboard (tab 1)
 

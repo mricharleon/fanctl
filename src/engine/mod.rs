@@ -335,6 +335,37 @@ mod decide_tests {
     }
 
     #[test]
+    fn curve_mode_below_first_point_returns_auto() {
+        // Escenario real: curva 55°→0 con CPU a 42° → la curva no aplica →
+        // Auto (macOS controla; los ventiladores pueden parar en frío).
+        let mut cfg = config_with_rules(vec![]);
+        cfg.curve = CurveConfig {
+            enabled: true,
+            points: vec![
+                CurvePoint {
+                    temp: 55.0,
+                    rpm: 0.0,
+                },
+                CurvePoint {
+                    temp: 70.0,
+                    rpm: 3000.0,
+                },
+            ],
+        };
+        let mut state = RulesState::new();
+        let d = decide(
+            Mode::Curve,
+            &cfg,
+            &cpu(42.0),
+            &[fan(5000.0)],
+            &mut state,
+            None,
+            0,
+        );
+        assert_eq!(d.action, FanAction::Auto);
+    }
+
+    #[test]
     fn curve_mode_interpolates_and_clamps() {
         let mut cfg = config_with_rules(vec![]);
         cfg.curve = CurveConfig {

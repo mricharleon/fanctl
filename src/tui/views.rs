@@ -221,7 +221,9 @@ fn render_curve(f: &mut Frame, area: Rect, app: &App) {
                             }
                         }
                     }
-                    None => "-".into(),
+                    // Curva no aplica (sin puntos o temp debajo del primer
+                    // punto): el engine comanda Auto.
+                    None => "auto".into(),
                 };
             lines.push(Line::from(format!(
                 "→ actual {:.0}°C ⇒ {rpm_str}",
@@ -419,5 +421,23 @@ mod tests {
             !text.contains("⇒ 0 RPM"),
             "preview no debe ser crudo: {text}"
         );
+    }
+
+    #[test]
+    fn curve_preview_below_first_point_shows_auto() {
+        let mut app = App::new(Config::default());
+        app.config.curve.points = vec![CurvePoint {
+            temp: 55.0,
+            rpm: 0.0,
+        }];
+        // fake_snapshot trae CPU 55.0; lo bajo a 42 (debajo del primer punto).
+        let mut snap = fake_snapshot();
+        snap.temps[0].celsius = 42.0;
+        app.snapshot = Some(snap);
+        app.tab = Tab::Curve;
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| render(f, &app)).unwrap();
+        let text = buffer_text(&terminal);
+        assert!(text.contains("⇒ auto"), "preview auto: {text}");
     }
 }

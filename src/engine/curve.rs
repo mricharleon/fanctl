@@ -3,8 +3,11 @@
 use crate::config::CurvePoint;
 
 /// Interpolación lineal sobre puntos (temp, rpm). Devuelve None si no hay
-/// puntos. NO aplica clamp (eso lo hace el engine con min_rpm y max por fan).
-/// Ordena los puntos defensivamente por temp.
+/// puntos o si la temp queda por debajo del primer punto: el motor interpreta
+/// None como "la curva no aplica" → Auto (así los ventiladores pueden parar en
+/// frío). En el primer punto exacto sí aplica su RPM. NO aplica clamp (eso lo
+/// hace el engine con min_rpm y max por fan). Ordena los puntos
+/// defensivamente por temp.
 pub fn interpolate(points: &[CurvePoint], temp: f64) -> Option<f64> {
     if points.is_empty() {
         return None;
@@ -16,8 +19,8 @@ pub fn interpolate(points: &[CurvePoint], temp: f64) -> Option<f64> {
             .unwrap_or(std::cmp::Ordering::Equal)
     });
 
-    if temp <= pts[0].temp {
-        return Some(pts[0].rpm);
+    if temp < pts[0].temp {
+        return None;
     }
     if temp >= pts[pts.len() - 1].temp {
         return Some(pts[pts.len() - 1].rpm);
@@ -58,8 +61,14 @@ mod tests {
     }
 
     #[test]
-    fn below_first_returns_first() {
-        assert_eq!(interpolate(&pts(), 30.0), Some(2000.0));
+    fn below_first_returns_none() {
+        // Debajo del primer punto la curva no aplica: el motor devuelve Auto.
+        assert_eq!(interpolate(&pts(), 30.0), None);
+    }
+
+    #[test]
+    fn at_first_point_returns_its_rpm() {
+        assert_eq!(interpolate(&pts(), 40.0), Some(2000.0));
     }
 
     #[test]
@@ -89,7 +98,8 @@ mod tests {
             temp: 50.0,
             rpm: 3000.0,
         }];
-        assert_eq!(interpolate(&p, 40.0), Some(3000.0));
+        assert_eq!(interpolate(&p, 40.0), None); // debajo → la curva no aplica
+        assert_eq!(interpolate(&p, 50.0), Some(3000.0));
         assert_eq!(interpolate(&p, 60.0), Some(3000.0));
     }
 
