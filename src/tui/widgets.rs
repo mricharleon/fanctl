@@ -124,6 +124,40 @@ pub fn curve_chart_y_max(points: &[CurvePoint], min_rpm: f64, fan_max: Option<f3
     ((raw / 100.0).ceil() * 100.0).max(1000.0)
 }
 
+/// Layout del plot del chart: franja de labels Y (`len(máx)` + espacio) +
+/// columna de eje `│`; fila de eje `─` + fila de labels X abajo. Fallback
+/// (sin labels) si el plot resultante es menor a 2x1.
+pub struct ChartLayout {
+    pub plot_x: usize,
+    pub plot_w: usize,
+    pub plot_h: usize,
+    pub labeled: bool,
+    pub show_mid_x: bool,
+}
+
+pub fn chart_layout(width: usize, height: usize, y_max: f64) -> ChartLayout {
+    let y_label_w = format!("{y_max:.0}").len();
+    let plot_x = y_label_w + 2; // franja + espacio + columna │
+    let plot_w = width.saturating_sub(plot_x);
+    let plot_h = height.saturating_sub(2); // fila ─ + fila labels X
+    if plot_w < 2 || plot_h < 1 {
+        return ChartLayout {
+            plot_x: 0,
+            plot_w: width,
+            plot_h: height,
+            labeled: false,
+            show_mid_x: false,
+        };
+    }
+    ChartLayout {
+        plot_x,
+        plot_w,
+        plot_h,
+        labeled: true,
+        show_mid_x: plot_w >= 12,
+    }
+}
+
 /// Parámetros del chart de curva temp→RPM.
 pub struct CurveChartSpec<'a> {
     pub points: &'a [CurvePoint],
@@ -230,6 +264,24 @@ mod tests {
         assert_eq!(curve_chart_y_max(&pts(), 1200.0, Some(5000.0)), 5000.0);
         assert_eq!(curve_chart_y_max(&[], 1200.0, None), 1200.0);
         assert_eq!(curve_chart_y_max(&[], 50.0, None), 1000.0);
+    }
+
+    #[test]
+    fn chart_layout_margins_and_fallback() {
+        // 37x20, y_max 4800: franja 4 + espacio + columna │ → plot en col 6
+        let l = chart_layout(37, 20, 4800.0);
+        assert!(l.labeled);
+        assert_eq!((l.plot_x, l.plot_w, l.plot_h), (6, 31, 18));
+        assert!(l.show_mid_x); // 31 >= 12
+                               // Plot estrecho: labels sí, 50° no
+        let l = chart_layout(12, 5, 4000.0);
+        assert!(l.labeled);
+        assert_eq!((l.plot_x, l.plot_w, l.plot_h), (6, 6, 3));
+        assert!(!l.show_mid_x); // 6 < 12
+                                // Fallback: alto 2 → plot_h 0 < 1 → área completa sin labels
+        let l = chart_layout(8, 2, 4000.0);
+        assert!(!l.labeled);
+        assert_eq!((l.plot_x, l.plot_w, l.plot_h), (0, 8, 2));
     }
 
     /// Regresión: con auto-escala (max = el propio dato), temps casi constantes
