@@ -202,6 +202,12 @@ impl App {
                     self.selected_point -= 1;
                 }
             }
+            KeyCode::Char('e') => {
+                // El engine exige curve.enabled para aplicar la curva en modo
+                // Curve; sin este toggle el modo caía silenciosamente a Auto.
+                self.config.curve.enabled = !self.config.curve.enabled;
+                self.config_dirty = true;
+            }
             _ => {}
         }
         None
@@ -305,6 +311,18 @@ mod tests {
         a.handle_key(key(KeyCode::Char('+'))); // temp +1
         assert!((a.config.curve.points[0].temp - 51.0).abs() < 0.01);
         assert!(a.config_dirty);
+    }
+
+    #[test]
+    fn curve_tab_e_toggles_enabled_and_marks_dirty() {
+        let mut a = app();
+        a.tab = Tab::Curve;
+        assert!(!a.config.curve.enabled);
+        a.handle_key(key(KeyCode::Char('e')));
+        assert!(a.config.curve.enabled);
+        assert!(a.config_dirty);
+        a.handle_key(key(KeyCode::Char('e')));
+        assert!(!a.config.curve.enabled);
     }
 
     #[test]

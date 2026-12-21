@@ -43,9 +43,13 @@ La config se guarda en `~/.config/fanctl/config.toml`.
 - `1` / `2` / `3`: tabs Dashboard / Reglas / Curvas
 - **Dashboard:** `a` auto · `m` manual · `r` reglas · `c` curva · `+`/`-` RPM manual
 - **Reglas:** `j`/`k` navegar · `espacio` toggle · `d` borrar · `a` nueva
-- **Curvas:** `j`/`k` navegar · `+`/`-` temp · `r`/`t` rpm · `a` nueva · `d` borrar
+- **Curvas:** `j`/`k` navegar · `+`/`-` temp · `r`/`t` rpm · `a` nueva · `d` borrar · `e` curva ON/OFF
 - `s`: guardar config
 - `q` / `Ctrl-c`: salir (devuelve los ventiladores a auto)
+
+> El modo curva del Dashboard solo aplica RPM si la curva está **ON** (tecla
+> `e` en la tab Curvas). Con la curva OFF, el modo curva devuelve los
+> ventiladores a auto.
 
 ## Seguridad
 

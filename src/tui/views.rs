@@ -215,11 +215,14 @@ fn render_curve(f: &mut Frame, area: Rect, app: &App) {
         ));
     }
     let list = List::new(items)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title("Curva (+/-:temp  r/t:rpm  a:nueva  d:borrar)"),
-        )
+        .block(Block::default().borders(Borders::ALL).title(format!(
+            "Curva [{}] (+/-:temp  r/t:rpm  a:nueva  d:borrar  e:ON/OFF)",
+            if app.config.curve.enabled {
+                "ON"
+            } else {
+                "OFF"
+            }
+        )))
         .highlight_style(Style::default().bg(Color::DarkGray));
     f.render_stateful_widget(list, area, &mut state);
 }
@@ -321,5 +324,25 @@ mod tests {
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
         terminal.draw(|f| render(f, &app)).unwrap();
         assert!(buffer_text(&terminal).contains("Curva"));
+    }
+
+    #[test]
+    fn curve_tab_shows_enabled_state_in_title() {
+        let mut app = App::new(Config::default());
+        app.tab = Tab::Curve;
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| render(f, &app)).unwrap();
+        let text = buffer_text(&terminal);
+        assert!(text.contains("[OFF]"), "estado OFF visible: {text}");
+
+        let mut app_on = App::new(Config::default());
+        app_on.config.curve.enabled = true;
+        app_on.tab = Tab::Curve;
+        let mut terminal_on = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal_on.draw(|f| render(f, &app_on)).unwrap();
+        assert!(
+            buffer_text(&terminal_on).contains("[ON]"),
+            "estado ON visible"
+        );
     }
 }
