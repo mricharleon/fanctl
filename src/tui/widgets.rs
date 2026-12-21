@@ -124,6 +124,69 @@ pub fn curve_chart_y_max(points: &[CurvePoint], min_rpm: f64, fan_max: Option<f3
     ((raw / 100.0).ceil() * 100.0).max(1000.0)
 }
 
+/// Parámetros del chart de curva temp→RPM.
+pub struct CurveChartSpec<'a> {
+    pub points: &'a [CurvePoint],
+    pub min_rpm: f64,
+    pub fan_max: Option<f32>,
+    pub current_temp: Option<f64>,
+    pub y_max: f64,
+}
+
+/// Dibuja el chart en `area` (celda a celda). Orden: bandas → vertical →
+/// curva → puntos. Degenerado si el área es menor a 8x2.
+pub fn render_curve_chart(f: &mut Frame, area: Rect, spec: &CurveChartSpec) {
+    if area.width < 8 || area.height < 2 {
+        return;
+    }
+    let w = area.width as usize;
+    let h = area.height as usize;
+    let buf = f.buffer_mut();
+    let row = |rpm: f64| -> usize {
+        h - 1 - ((rpm / spec.y_max).clamp(0.0, 1.0) * (h - 1) as f64).round() as usize
+    };
+    let col =
+        |temp: f64| -> usize { (temp.clamp(0.0, 100.0) / 100.0 * (w - 1) as f64).round() as usize };
+    let mut set = |x: usize, y: usize, s: &str| {
+        if x < w && y < h {
+            buf[(area.x + x as u16, area.y + y as u16)].set_symbol(s);
+        }
+    };
+    // bandas clamped (punteadas, columnas pares)
+    let band = |rpm: f64, set: &mut dyn FnMut(usize, usize, &str)| {
+        let r = row(rpm);
+        for x in (0..w).step_by(2) {
+            set(x, r, "·");
+        }
+    };
+    band(spec.min_rpm, &mut set);
+    if let Some(m) = spec.fan_max {
+        band(m as f64, &mut set);
+    }
+    // vertical de la temp actual
+    if let Some(t) = spec.current_temp {
+        let x = col(t);
+        for r in 0..h {
+            set(x, r, "┊");
+        }
+    }
+    // curva por segmentos (Bresenham entre columnas consecutivas con valor)
+    let vals = column_values(spec.points, w, 0.0, 100.0);
+    for (i, v) in vals.iter().enumerate() {
+        if i + 1 < vals.len() {
+            if let (Some(a), Some(b)) = (v, &vals[i + 1]) {
+                for (x, y) in bresenham(i as u16, row(*a) as u16, (i + 1) as u16, row(*b) as u16) {
+                    set(x as usize, y as usize, "•");
+                }
+            }
+        }
+    }
+    // puntos
+    for p in spec.points {
+        set(col(p.temp), row(p.rpm), "◆");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,6 +254,37 @@ mod tests {
             "no debe llenar con escala fija: {text}"
         );
         assert!(text.contains('▅'), "altura parcial proporcional: {text}");
+    }
+
+    #[test]
+    fn render_curve_chart_draws_all_elements() {
+        let mut terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
+        terminal
+            .draw(|f| {
+                render_curve_chart(
+                    f,
+                    f.area(),
+                    &CurveChartSpec {
+                        points: &pts(),
+                        min_rpm: 1200.0,
+                        fan_max: None,
+                        current_temp: Some(65.0),
+                        y_max: 4000.0,
+                    },
+                )
+            })
+            .unwrap();
+        let text: String = terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(text.contains('◆'), "puntos: {text}");
+        assert!(text.contains('·'), "bandas: {text}");
+        assert!(text.contains('┊'), "vertical: {text}");
+        assert!(text.contains('•'), "curva: {text}");
     }
 
     #[test]
