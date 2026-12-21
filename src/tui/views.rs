@@ -72,6 +72,11 @@ fn render_footer(f: &mut Frame, area: Rect, app: &App) {
 }
 
 fn render_dashboard(f: &mut Frame, area: Rect, app: &App) {
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .title("Dashboard (a:auto  m:manual  r:reglas  c:curva  +/-:RPM)");
+    f.render_widget(&block, area);
+    let area = block.inner(area);
     let Some(snap) = &app.snapshot else {
         f.render_widget(Paragraph::new("Esperando datos del SMC..."), area);
         return;
@@ -273,6 +278,18 @@ mod tests {
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
         terminal.draw(|f| render(f, &app)).unwrap();
         assert!(buffer_text(&terminal).contains("Esperando"));
+    }
+
+    #[test]
+    fn dashboard_shows_mode_hints_in_title() {
+        let app = App::new(Config::default());
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| render(f, &app)).unwrap();
+        let text = buffer_text(&terminal);
+        assert!(text.contains("a:auto"), "hints de modo: {text}");
+        assert!(text.contains("r:reglas"), "hints de modo: {text}");
+        assert!(text.contains("c:curva"), "hints de modo: {text}");
+        assert!(text.contains("+/-:RPM"), "hints de modo: {text}");
     }
 
     #[test]
