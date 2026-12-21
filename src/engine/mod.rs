@@ -71,10 +71,15 @@ pub fn decide(
         .find(|t| t.sensor == config.global.sensor)
         .map(|t| t.celsius as f64);
 
-    // Cierra: clampa un rpm a [min_rpm, max de cada fan].
+    // Cierra: clampa un rpm a [min_rpm, max de cada fan]. El bound inferior se
+    // acota por fan (lo = min(min_rpm, max_rpm)) para que clamp nunca reciba
+    // min > max (config degenerada min_rpm > max_rpm paniquea f64::clamp).
     let clamp_for_fans = |rpm: f64| -> Vec<f32> {
         fans.iter()
-            .map(|f| clamp_rpm(rpm, config.global.min_rpm, f.max_rpm as f64) as f32)
+            .map(|f| {
+                let lo = config.global.min_rpm.min(f.max_rpm as f64);
+                clamp_rpm(rpm, lo, f.max_rpm as f64) as f32
+            })
             .collect()
     };
 
@@ -112,7 +117,10 @@ fn fallback(config: &Config, sensor_temp: Option<f64>, fans: &[FanReading]) -> D
             if let Some(rpm) = interpolate(&config.curve.points, temp) {
                 let rpms = fans
                     .iter()
-                    .map(|f| clamp_rpm(rpm, config.global.min_rpm, f.max_rpm as f64) as f32)
+                    .map(|f| {
+                        let lo = config.global.min_rpm.min(f.max_rpm as f64);
+                        clamp_rpm(rpm, lo, f.max_rpm as f64) as f32
+                    })
                     .collect();
                 return Decision { action: FanAction::Rpm(rpms), active_rule: None };
             }
@@ -194,6 +202,17 @@ mod decide_tests {
         let mut state = RulesState::new();
         let d = decide(Mode::Rules, &cfg, &cpu(50.0), &[fan(5000.0)], &mut state, None, 0);
         assert_eq!(d.action, FanAction::Auto);
+    }
+
+    #[test]
+    fn manual_with_min_rpm_above_fan_max_caps_at_fan_max() {
+        let mut cfg = config_with_rules(vec![]);
+        cfg.global.min_rpm = 6000.0;
+        let mut state = RulesState::new();
+        // min_rpm (6000) > max_rpm del fan (5000): lo = min(6000, 5000) = 5000;
+        // clamp(3000, 5000, 5000) = 5000. Sin el bound por fan, clamp paniquea.
+        let d = decide(Mode::Manual, &cfg, &cpu(50.0), &[fan(5000.0)], &mut state, Some(3000.0), 0);
+        assert_eq!(d.action, FanAction::Rpm(vec![5000.0]));
     }
 
     #[test]

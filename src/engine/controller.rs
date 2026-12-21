@@ -63,6 +63,10 @@ impl<H: FanHardware> Controller<H> {
             }
             Command::UpdateConfig(c) => {
                 self.config = c;
+                // Reset del dwell: entradas de satisfied_since indexadas por
+                // posición de regla sobrevivirían a un reemplazo y harían
+                // disparar instantáneamente una regla nueva con for_secs.
+                self.rules_state = RulesState::new();
             }
         }
     }
@@ -200,6 +204,42 @@ mod tests {
         let _snap = c.tick(0);
         let hw = c.hardware();
         assert!(hw.mode_calls.iter().all(|(_, m)| *m == FanMode::Auto));
+    }
+
+    #[test]
+    fn update_config_resets_rules_state() {
+        let mut cfg = cfg();
+        cfg.rules.push(Rule {
+            name: "dwell".into(),
+            enabled: true,
+            condition: Condition { sensor: "CPU".into(), op: Op::Above, value: 85.0, for_secs: Some(60) },
+            action: Action::Rpm { rpm: 4500.0 },
+        });
+        let mut c = Controller::new(MockHardware::new(1), cfg.clone());
+        c.hardware_mut().temps[0].celsius = 90.0; // 90 > 85: condición cumplida
+        c.apply_command(Command::SetMode(Mode::Rules));
+
+        // t=0: dwell empieza (satisfied_since[0] = 0); 0 < 60_000 -> no dispara.
+        let snap = c.tick(0);
+        assert_eq!(snap.active_rule, None);
+        // t=30_000: 30s < 60s -> no dispara.
+        let snap = c.tick(30_000);
+        assert_eq!(snap.active_rule, None);
+
+        // UpdateConfig con regla en el MISMO índice y MISMO for_secs: sin el
+        // reset, satisfied_since[0] = 0 sobreviviría y el dwell sería falso.
+        c.apply_command(Command::UpdateConfig(cfg));
+
+        // t=60_001: SIN reset 60_001 - 0 = 60_001 >= 60_000 -> dispararía
+        // (falso positivo). CON reset: entry se reinserta en 60_001 y
+        // 0 < 60_000 -> no dispara.
+        let snap = c.tick(60_001);
+        assert_eq!(snap.active_rule, None);
+
+        // t=120_001: 120_001 - 60_001 = 60_000 >= 60_000 -> dispara (dwell
+        // completo desde el reset).
+        let snap = c.tick(120_001);
+        assert_eq!(snap.active_rule, Some("dwell".into()));
     }
 
     #[test]
