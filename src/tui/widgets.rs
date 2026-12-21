@@ -167,49 +167,87 @@ pub struct CurveChartSpec<'a> {
     pub y_max: f64,
 }
 
-/// Dibuja el chart en `area` (celda a celda). Orden: bandas → vertical →
-/// curva → puntos. Degenerado si el área es menor a 8x2.
+/// Dibuja el chart en `area` (celda a celda). Orden: ejes/labels → bandas →
+/// vertical → curva → puntos. Degenerado si el área es menor a 8x2.
 pub fn render_curve_chart(f: &mut Frame, area: Rect, spec: &CurveChartSpec) {
     if area.width < 8 || area.height < 2 {
         return;
     }
     let w = area.width as usize;
     let h = area.height as usize;
+    let layout = chart_layout(w, h, spec.y_max);
     let buf = f.buffer_mut();
     let row = |rpm: f64| -> usize {
-        h - 1 - ((rpm / spec.y_max).clamp(0.0, 1.0) * (h - 1) as f64).round() as usize
+        layout.plot_h
+            - 1
+            - ((rpm / spec.y_max).clamp(0.0, 1.0) * (layout.plot_h - 1) as f64).round() as usize
     };
-    let col =
-        |temp: f64| -> usize { (temp.clamp(0.0, 100.0) / 100.0 * (w - 1) as f64).round() as usize };
+    let col = |temp: f64| -> usize {
+        layout.plot_x
+            + (temp.clamp(0.0, 100.0) / 100.0 * (layout.plot_w - 1) as f64).round() as usize
+    };
     let mut set = |x: usize, y: usize, s: &str| {
         if x < w && y < h {
             buf[(area.x + x as u16, area.y + y as u16)].set_symbol(s);
         }
     };
-    // bandas clamped (punteadas, columnas pares)
+    if layout.labeled {
+        // ticks Y: 0, y_max/2, y_max right-aligned en la franja (el mayor gana)
+        let y_label_w = layout.plot_x - 2;
+        let mut put_label = |text: &str, x: usize, y: usize| {
+            for (i, ch) in text.chars().enumerate() {
+                set(x + i, y, &ch.to_string());
+            }
+        };
+        for v in [0.0, spec.y_max / 2.0, spec.y_max] {
+            let text = format!("{:.0}", v);
+            put_label(&text, y_label_w - text.len(), row(v));
+        }
+        // ticks X: 0° inicio, 50° centro (si cabe), 100° fin
+        let x_row = layout.plot_h + 1;
+        put_label("0°", layout.plot_x, x_row);
+        if layout.show_mid_x {
+            put_label("50°", layout.plot_x + (layout.plot_w - 3) / 2, x_row);
+        }
+        put_label("100°", w - 4, x_row);
+        // ejes: │ columna, ─ fila, └ esquina
+        for r in 0..layout.plot_h {
+            set(layout.plot_x - 1, r, "│");
+        }
+        for x in layout.plot_x..w {
+            set(x, layout.plot_h, "─");
+        }
+        set(layout.plot_x - 1, layout.plot_h, "└");
+    }
+    // bandas clamped (punteadas, columnas pares del plot)
     let band = |rpm: f64, set: &mut dyn FnMut(usize, usize, &str)| {
         let r = row(rpm);
-        for x in (0..w).step_by(2) {
-            set(x, r, "·");
+        for x in (0..layout.plot_w).step_by(2) {
+            set(layout.plot_x + x, r, "·");
         }
     };
     band(spec.min_rpm, &mut set);
     if let Some(m) = spec.fan_max {
         band(m as f64, &mut set);
     }
-    // vertical de la temp actual
+    // vertical de la temp actual (solo filas del plot)
     if let Some(t) = spec.current_temp {
         let x = col(t);
-        for r in 0..h {
+        for r in 0..layout.plot_h {
             set(x, r, "┊");
         }
     }
     // curva por segmentos (Bresenham entre columnas consecutivas con valor)
-    let vals = column_values(spec.points, w, 0.0, 100.0);
+    let vals = column_values(spec.points, layout.plot_w, 0.0, 100.0);
     for (i, v) in vals.iter().enumerate() {
         if i + 1 < vals.len() {
             if let (Some(a), Some(b)) = (v, &vals[i + 1]) {
-                for (x, y) in bresenham(i as u16, row(*a) as u16, (i + 1) as u16, row(*b) as u16) {
+                for (x, y) in bresenham(
+                    (layout.plot_x + i) as u16,
+                    row(*a) as u16,
+                    (layout.plot_x + i + 1) as u16,
+                    row(*b) as u16,
+                ) {
                     set(x as usize, y as usize, "•");
                 }
             }
@@ -337,6 +375,79 @@ mod tests {
         assert!(text.contains('·'), "bandas: {text}");
         assert!(text.contains('┊'), "vertical: {text}");
         assert!(text.contains('•'), "curva: {text}");
+    }
+
+    #[test]
+    fn render_curve_chart_draws_axis_scales() {
+        let mut terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
+        terminal
+            .draw(|f| {
+                render_curve_chart(
+                    f,
+                    f.area(),
+                    &CurveChartSpec {
+                        points: &pts(),
+                        min_rpm: 1200.0,
+                        fan_max: None,
+                        current_temp: Some(65.0),
+                        y_max: 4000.0,
+                    },
+                )
+            })
+            .unwrap();
+        let text: String = terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        // escalas Y: 0 / 2000 / 4000
+        assert!(text.contains("2000"), "Y mitad: {text}");
+        assert!(text.contains("4000"), "Y máx: {text}");
+        // ejes
+        assert!(text.contains('│'), "eje Y: {text}");
+        assert!(text.contains('─'), "eje X: {text}");
+        assert!(text.contains('└'), "esquina: {text}");
+        // escalas X
+        assert!(text.contains("0°"), "X inicio: {text}");
+        assert!(text.contains("50°"), "X mitad: {text}");
+        assert!(text.contains("100°"), "X fin: {text}");
+        // elementos existentes intactos
+        assert!(
+            text.contains('◆') && text.contains('·') && text.contains('┊') && text.contains('•'),
+            "glifos: {text}"
+        );
+    }
+
+    #[test]
+    fn render_curve_chart_narrow_plot_omits_mid_x_label() {
+        // 12x5 → plot_w 6 < 12: sin "50°", sí "100°"
+        let mut terminal = Terminal::new(TestBackend::new(12, 5)).unwrap();
+        terminal
+            .draw(|f| {
+                render_curve_chart(
+                    f,
+                    f.area(),
+                    &CurveChartSpec {
+                        points: &pts(),
+                        min_rpm: 1200.0,
+                        fan_max: None,
+                        current_temp: None,
+                        y_max: 4000.0,
+                    },
+                )
+            })
+            .unwrap();
+        let text: String = terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(text.contains("100°"), "X fin: {text}");
+        assert!(!text.contains("50°"), "sin X mitad: {text}");
     }
 
     #[test]
