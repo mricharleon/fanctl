@@ -196,17 +196,33 @@ fn render_curve(f: &mut Frame, area: Rect, app: &App) {
             )));
         }
     }
-    // Preview: dónde cae la temp actual sobre la curva.
+    // Preview: la temp actual proyectada sobre la curva, ya con el clamp real
+    // del engine (min_rpm + máx por fan): lo que se ve acá es lo que se comanda.
     if let Some(snap) = &app.snapshot {
         if let Some(t) = snap
             .temps
             .iter()
             .find(|t| t.sensor == app.config.global.sensor)
         {
-            let rpm = crate::engine::curve::interpolate(&app.config.curve.points, t.celsius as f64);
-            let rpm_str = rpm
-                .map(|r| format!("{r:.0} RPM"))
-                .unwrap_or_else(|| "-".into());
+            let rpm_str =
+                match crate::engine::curve::interpolate(&app.config.curve.points, t.celsius as f64)
+                {
+                    Some(r) => {
+                        let rpms = crate::engine::clamp_rpm_for_fans(&app.config, &snap.fans, r);
+                        if rpms.is_empty() {
+                            "-".to_string()
+                        } else {
+                            let lo = rpms.iter().copied().fold(f32::INFINITY, f32::min);
+                            let hi = rpms.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+                            if (hi - lo).abs() < 0.5 {
+                                format!("{lo:.0} RPM")
+                            } else {
+                                format!("{lo:.0}-{hi:.0} RPM")
+                            }
+                        }
+                    }
+                    None => "-".into(),
+                };
             lines.push(Line::from(format!(
                 "→ actual {:.0}°C ⇒ {rpm_str}",
                 t.celsius
@@ -243,7 +259,7 @@ fn fmt_op(op: crate::config::Op) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Config;
+    use crate::config::{Config, CurvePoint};
     use crate::engine::{Mode, Snapshot};
     use crate::hardware::{FanMode, FanReading, TempReading};
     use ratatui::{backend::TestBackend, Terminal};
@@ -372,6 +388,36 @@ mod tests {
         assert!(
             buffer_text(&terminal_on).contains("[ON]"),
             "estado ON visible"
+        );
+    }
+
+    #[test]
+    fn curve_preview_shows_clamped_command_not_raw() {
+        let mut app = App::new(Config::default());
+        app.config.curve.points = vec![
+            CurvePoint {
+                temp: 55.0,
+                rpm: 0.0,
+            },
+            CurvePoint {
+                temp: 70.0,
+                rpm: 3000.0,
+            },
+        ];
+        // fake_snapshot: CPU 55.0 (cae exacto en el primer punto → 0 crudo) y
+        // Fan0 max=5000; min_rpm default 1200 → se comanda 1200.
+        app.on_snapshot(fake_snapshot());
+        app.tab = Tab::Curve;
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| render(f, &app)).unwrap();
+        let text = buffer_text(&terminal);
+        assert!(
+            text.contains("⇒ 1200 RPM"),
+            "preview = valor comandado (clamped): {text}"
+        );
+        assert!(
+            !text.contains("⇒ 0 RPM"),
+            "preview no debe ser crudo: {text}"
         );
     }
 }

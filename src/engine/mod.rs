@@ -51,6 +51,20 @@ pub enum Command {
     UpdateConfig(Config),
 }
 
+/// Clampa un RPM a [min_rpm, máx del fan] por fan. Fuente única de verdad para
+/// `decide()` y el preview de curva de la TUI (los tabs deben acordar en qué se
+/// comanda realmente). El bound inferior se acota por fan (lo = min(min_rpm,
+/// max_rpm)) para que clamp nunca reciba min > max (config degenerada
+/// min_rpm > max_rpm paniquea f64::clamp).
+pub fn clamp_rpm_for_fans(config: &Config, fans: &[FanReading], rpm: f64) -> Vec<f32> {
+    fans.iter()
+        .map(|f| {
+            let lo = config.global.min_rpm.min(f.max_rpm as f64);
+            clamp_rpm(rpm, lo, f.max_rpm as f64) as f32
+        })
+        .collect()
+}
+
 /// Decisión pura: dado el modo, config, lecturas y estado, ¿qué hacer?
 pub fn decide(
     mode: Mode,
@@ -74,18 +88,6 @@ pub fn decide(
         .find(|t| t.sensor == config.global.sensor)
         .map(|t| t.celsius as f64);
 
-    // Cierra: clampa un rpm a [min_rpm, max de cada fan]. El bound inferior se
-    // acota por fan (lo = min(min_rpm, max_rpm)) para que clamp nunca reciba
-    // min > max (config degenerada min_rpm > max_rpm paniquea f64::clamp).
-    let clamp_for_fans = |rpm: f64| -> Vec<f32> {
-        fans.iter()
-            .map(|f| {
-                let lo = config.global.min_rpm.min(f.max_rpm as f64);
-                clamp_rpm(rpm, lo, f.max_rpm as f64) as f32
-            })
-            .collect()
-    };
-
     match mode {
         Mode::Auto => Decision {
             action: FanAction::Auto,
@@ -93,7 +95,7 @@ pub fn decide(
         },
         Mode::Manual => match manual_rpm {
             Some(rpm) => Decision {
-                action: FanAction::Rpm(clamp_for_fans(rpm as f64)),
+                action: FanAction::Rpm(clamp_rpm_for_fans(config, fans, rpm as f64)),
                 active_rule: None,
             },
             None => Decision {
@@ -106,7 +108,7 @@ pub fn decide(
                 let rule = &config.rules[idx];
                 let action = match &rule.action {
                     Action::Auto => FanAction::Auto,
-                    Action::Rpm { rpm } => FanAction::Rpm(clamp_for_fans(*rpm)),
+                    Action::Rpm { rpm } => FanAction::Rpm(clamp_rpm_for_fans(config, fans, *rpm)),
                 };
                 Decision {
                     action,
@@ -118,7 +120,7 @@ pub fn decide(
         Mode::Curve => match (config.curve.enabled, sensor_temp) {
             (true, Some(temp)) => match interpolate(&config.curve.points, temp) {
                 Some(rpm) => Decision {
-                    action: FanAction::Rpm(clamp_for_fans(rpm)),
+                    action: FanAction::Rpm(clamp_rpm_for_fans(config, fans, rpm)),
                     active_rule: None,
                 },
                 None => Decision {
@@ -139,15 +141,8 @@ fn fallback(config: &Config, sensor_temp: Option<f64>, fans: &[FanReading]) -> D
     if config.global.fallback == "curve" && config.curve.enabled {
         if let Some(temp) = sensor_temp {
             if let Some(rpm) = interpolate(&config.curve.points, temp) {
-                let rpms = fans
-                    .iter()
-                    .map(|f| {
-                        let lo = config.global.min_rpm.min(f.max_rpm as f64);
-                        clamp_rpm(rpm, lo, f.max_rpm as f64) as f32
-                    })
-                    .collect();
                 return Decision {
-                    action: FanAction::Rpm(rpms),
+                    action: FanAction::Rpm(clamp_rpm_for_fans(config, fans, rpm)),
                     active_rule: None,
                 };
             }
@@ -326,6 +321,17 @@ mod decide_tests {
             0,
         );
         assert_eq!(d.action, FanAction::Rpm(vec![5000.0]));
+    }
+
+    #[test]
+    fn clamp_rpm_for_fans_applies_min_and_max() {
+        let cfg = config_with_rules(vec![]);
+        // min_rpm default 1200: 0 se clampa a 1200; 9000 al máx del fan (5000).
+        assert_eq!(clamp_rpm_for_fans(&cfg, &[fan(5000.0)], 0.0), vec![1200.0]);
+        assert_eq!(
+            clamp_rpm_for_fans(&cfg, &[fan(5000.0)], 9000.0),
+            vec![5000.0]
+        );
     }
 
     #[test]
