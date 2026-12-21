@@ -1,5 +1,6 @@
 //! Widgets reutilizables: gauge de temperatura, sparkline, barra de RPM.
 
+use crate::config::CurvePoint;
 use ratatui::{
     layout::Rect,
     style::{Color, Style},
@@ -68,10 +69,105 @@ pub fn render_fan_bar(f: &mut Frame, area: Rect, index: usize, actual: f32, targ
     f.render_widget(gauge, area);
 }
 
+/// Muestreo de la curva por columna X: temp = t0 + (t1-t0)*x/(width-1);
+/// valor vía engine::curve::interpolate. None bajo el primer punto.
+pub fn column_values(points: &[CurvePoint], width: usize, t0: f64, t1: f64) -> Vec<Option<f64>> {
+    (0..width)
+        .map(|x| {
+            let temp = if width <= 1 {
+                t0
+            } else {
+                t0 + (t1 - t0) * x as f64 / (width - 1) as f64
+            };
+            crate::engine::curve::interpolate(points, temp)
+        })
+        .collect()
+}
+
+/// Puntos enteros (x, y) de la línea de (x0,y0) a (x1,y1), inclusivos.
+pub fn bresenham(x0: u16, y0: u16, x1: u16, y1: u16) -> Vec<(u16, u16)> {
+    let dx = (x1 as i64 - x0 as i64).abs();
+    let dy = -(y1 as i64 - y0 as i64).abs();
+    let sx = if x0 < x1 { 1 } else { -1 };
+    let sy = if y0 < y1 { 1 } else { -1 };
+    let mut err = dx + dy;
+    let (x1, y1) = (x1 as i64, y1 as i64);
+    let (mut x, mut y) = (x0 as i64, y0 as i64);
+    let mut pts = Vec::new();
+    loop {
+        pts.push((x as u16, y as u16));
+        if x == x1 && y == y1 {
+            break;
+        }
+        let e2 = 2 * err;
+        if e2 >= dy {
+            err += dy;
+            x += sx;
+        }
+        if e2 <= dx {
+            err += dx;
+            y += sy;
+        }
+    }
+    pts
+}
+
+/// y_max del chart: máx(puntos, min_rpm, fan_max, 1000) redondeado arriba a cientos.
+pub fn curve_chart_y_max(points: &[CurvePoint], min_rpm: f64, fan_max: Option<f32>) -> f64 {
+    let raw = points
+        .iter()
+        .map(|p| p.rpm.max(0.0))
+        .fold(f64::MIN, f64::max)
+        .max(min_rpm)
+        .max(fan_max.map(|m| m as f64).unwrap_or(0.0))
+        .max(1000.0);
+    ((raw / 100.0).ceil() * 100.0).max(1000.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::CurvePoint;
     use ratatui::{backend::TestBackend, Terminal};
+
+    fn pts() -> Vec<CurvePoint> {
+        vec![
+            CurvePoint {
+                temp: 50.0,
+                rpm: 1000.0,
+            },
+            CurvePoint {
+                temp: 80.0,
+                rpm: 4000.0,
+            },
+        ]
+    }
+
+    #[test]
+    fn column_values_samples_and_none_below_first() {
+        // width 11 → temp = 10*x; x<5 → None; x=5 → 1000; x=8 → 4000; x=10 → 4000 (plano)
+        let v = column_values(&pts(), 11, 0.0, 100.0);
+        assert_eq!(v[3], None);
+        assert_eq!(v[5], Some(1000.0));
+        assert_eq!(v[8], Some(4000.0));
+        assert_eq!(v[10], Some(4000.0));
+    }
+
+    #[test]
+    fn bresenham_endpoints_inclusive() {
+        let p = bresenham(0, 0, 4, 2);
+        assert_eq!(p.first(), Some(&(0, 0)));
+        assert_eq!(p.last(), Some(&(4, 2)));
+        assert_eq!(bresenham(2, 3, 2, 3), vec![(2, 3)]);
+    }
+
+    #[test]
+    fn curve_chart_y_max_rules() {
+        assert_eq!(curve_chart_y_max(&pts(), 1200.0, None), 4000.0);
+        assert_eq!(curve_chart_y_max(&pts(), 1200.0, Some(5000.0)), 5000.0);
+        assert_eq!(curve_chart_y_max(&[], 1200.0, None), 1200.0);
+        assert_eq!(curve_chart_y_max(&[], 50.0, None), 1000.0);
+    }
 
     /// Regresión: con auto-escala (max = el propio dato), temps casi constantes
     /// (74±1 °C) llenaban la barra por completo ('█') y se leía "todo al máximo".
