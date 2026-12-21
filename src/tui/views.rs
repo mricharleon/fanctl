@@ -98,10 +98,16 @@ fn render_dashboard(f: &mut Frame, area: Rect, app: &App) {
         // Escala fija 0-100 °C (la misma del gauge): la auto-escala sobre los
         // propios datos llenaba la barra con temps casi constantes y no era
         // legible (ver test en widgets.rs).
-        let history =
-            Block::default().title(format!("Historial {sensor} (0-100°C · 150 lecturas)"));
+        let history = Block::default().title(format!(
+            "Historial {sensor} (0-100°C · más reciente a la derecha)"
+        ));
         f.render_widget(&history, left[1]);
-        widgets::render_sparkline(f, history.inner(left[1]), &snap.temp_history, 100.0);
+        // Ventana de las lecturas MÁS RECIENTES alineada a la derecha: el
+        // sparkline viejo tomaba las más viejas del buffer de 150 y el gráfico
+        // quedaba congelado ~2 min atrás cuando el buffer se llenaba.
+        let inner = history.inner(left[1]);
+        let data = widgets::history_window(&snap.temp_history, inner.width as usize);
+        widgets::render_sparkline(f, inner, &data, 100.0);
     } else {
         f.render_widget(
             Paragraph::new(format!("Sensor {sensor} no disponible")),
@@ -338,6 +344,27 @@ mod tests {
         terminal.draw(|f| render(f, &app)).unwrap();
         let text = buffer_text(&terminal);
         assert!(text.contains("Historial"), "sparkline etiquetado: {text}");
+    }
+
+    #[test]
+    fn dashboard_history_shows_most_recent_window() {
+        let mut app = App::new(Config::default());
+        let mut snap = fake_snapshot();
+        // 63 lecturas viejas a 10 °C + 37 recientes a 90 °C; el ancho del área
+        // en TestBackend 80x24 es 37. El gráfico debe mostrar las recientes
+        // (barras altas, muchos '█'); las viejas darían barras bajas (~1 '█').
+        snap.temp_history = std::iter::repeat_n(10.0, 63)
+            .chain(std::iter::repeat_n(90.0, 37))
+            .collect();
+        app.on_snapshot(snap);
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| render(f, &app)).unwrap();
+        let text = buffer_text(&terminal);
+        let full_bars = text.matches('█').count();
+        assert!(
+            full_bars > 100,
+            "ventana reciente (90 °C) = barras altas: {full_bars} '█'"
+        );
     }
 
     #[test]

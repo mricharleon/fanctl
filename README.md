@@ -57,8 +57,9 @@ La config se guarda en `~/.config/fanctl/config.toml`.
 
 - **Gauge** (arriba-izq): temperatura actual del sensor configurado, escala
   0-100 °C; verde < 60, ámbar < 80, rojo ≥ 80.
-- **Historial** (abajo-izq): sparkline de las últimas 150 lecturas de temp
-  (~5 min con poll de 2 s), misma escala 0-100 °C.
+- **Historial** (abajo-izq): sparkline de las lecturas más recientes de temp
+  (buffer de 150 ≈ 5 min con poll de 2 s; se dibuja la ventana del ancho del
+  área, lo más reciente al borde derecho), misma escala 0-100 °C.
 - **Barras de ventilador** (der): `act` = RPM actual, `obj` = RPM objetivo,
   `máx` = RPM máximo del fan; la barra se llena según act/máx.
 

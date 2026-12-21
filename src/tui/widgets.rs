@@ -31,12 +31,27 @@ pub fn render_temp_gauge(f: &mut Frame, area: Rect, sensor: &str, celsius: f64, 
     f.render_widget(gauge, area);
 }
 
-pub fn render_sparkline(f: &mut Frame, area: Rect, data: &[f64], scale_max: f64) {
-    let ints: Vec<u64> = data.iter().map(|v| (*v).round().max(0.0) as u64).collect();
+pub fn render_sparkline(f: &mut Frame, area: Rect, data: &[Option<u64>], scale_max: f64) {
     let spark = Sparkline::default()
-        .data(&ints)
+        .data(data)
         .max(scale_max.max(1.0) as u64);
     f.render_widget(spark, area);
+}
+
+/// Ventana de historial para el sparkline: los `width` valores MÁS RECIENTES
+/// (no los más viejos — el buffer guarda 150 y el área muestra menos), alineados
+/// a la derecha con `None` de relleno a la izquierda cuando el historial es
+/// más corto que el área (lo más reciente queda siempre en el borde derecho).
+pub fn history_window(data: &[f64], width: usize) -> Vec<Option<u64>> {
+    let start = data.len().saturating_sub(width);
+    let pad = width.saturating_sub(data.len());
+    std::iter::repeat_n(None, pad)
+        .chain(
+            data[start..]
+                .iter()
+                .map(|v| Some(v.round().max(0.0) as u64)),
+        )
+        .collect()
 }
 
 pub fn render_fan_bar(f: &mut Frame, area: Rect, index: usize, actual: f32, target: f32, max: f32) {
@@ -66,7 +81,7 @@ mod tests {
     fn fixed_scale_keeps_bars_partial_for_high_constant_data() {
         let mut terminal = Terminal::new(TestBackend::new(10, 1)).unwrap();
         terminal
-            .draw(|f| render_sparkline(f, f.area(), &[74.0; 10], 100.0))
+            .draw(|f| render_sparkline(f, f.area(), &[Some(74u64); 10], 100.0))
             .unwrap();
         let text: String = terminal
             .backend()
@@ -80,5 +95,18 @@ mod tests {
             "no debe llenar con escala fija: {text}"
         );
         assert!(text.contains('▅'), "altura parcial proporcional: {text}");
+    }
+
+    #[test]
+    fn history_window_takes_most_recent_and_right_aligns() {
+        // Histórico más corto que el área: relleno `None` a la izquierda,
+        // lo más reciente siempre al borde derecho.
+        assert_eq!(
+            history_window(&[1.0, 2.0], 5),
+            vec![None, None, None, Some(1), Some(2)]
+        );
+        // Buffer más largo que el área: los `width` MÁS RECIENTES (no los viejos).
+        let data: Vec<f64> = (1..=10).map(|v| v as f64).collect();
+        assert_eq!(history_window(&data, 3), vec![Some(8), Some(9), Some(10)]);
     }
 }
